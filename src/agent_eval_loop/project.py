@@ -1,4 +1,4 @@
-"""Pasta do projeto local: .agent-eval-loop/ com config.json e o banco."""
+"""Local project folder: .agent-eval-loop/ with config.json and the database."""
 
 from __future__ import annotations
 
@@ -19,12 +19,12 @@ CONFIG_FORMAT = 1
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
 @dataclass(frozen=True)
 class Project:
-    root: Path          # pasta que contém .agent-eval-loop/
+    root: Path          # folder that contains .agent-eval-loop/
     id: str
     name: str
 
@@ -43,17 +43,17 @@ class Project:
 
 
 def init_project(root: Path, name: str | None = None) -> Project:
-    """Cria .agent-eval-loop/ em root. Falha se já existir."""
+    """Creates .agent-eval-loop/ in root. Fails if it already exists."""
     root = root.resolve()
     if not root.is_dir():
-        raise Error(f"Pasta não encontrada: {root}")
+        raise Error(f"Folder not found: {root}")
     target = root / DIR_NAME
     if target.exists():
-        raise Error(f"Já existe um projeto em {target}")
+        raise Error(f"A project already exists at {target}")
 
     project = Project(root=root, id=str(uuid.uuid4()), name=name or root.name)
     target.mkdir()
-    # Os traces podem ter dados pessoais: a pasta inteira fica fora do git.
+    # Traces can hold personal data: the whole folder stays out of git.
     (target / ".gitignore").write_text("*\n", encoding="utf-8")
     config = {"format": CONFIG_FORMAT, "project_id": project.id, "name": project.name}
     (target / CONFIG_NAME).write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
@@ -68,14 +68,14 @@ def init_project(root: Path, name: str | None = None) -> Project:
 
 
 def find_project(start: Path) -> Project:
-    """Procura .agent-eval-loop/ em start e nas pastas acima, como o git."""
+    """Looks for .agent-eval-loop/ in start and the folders above it, like git."""
     start = start.resolve()
     for folder in (start, *start.parents):
         candidate = folder / DIR_NAME / CONFIG_NAME
         if candidate.is_file():
             return _load(folder, candidate)
     raise Error(
-        f"Nenhum projeto encontrado em {start} nem acima. Rode `agent-eval-loop init`."
+        f"No project found in {start} or above. Run `agent-eval-loop init`."
     )
 
 
@@ -83,10 +83,10 @@ def _load(root: Path, config_path: Path) -> Project:
     try:
         config = json.loads(config_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise Error(f"Config ilegível em {config_path}: {exc}") from exc
+        raise Error(f"Unreadable config at {config_path}: {exc}") from exc
     if config.get("format") != CONFIG_FORMAT:
-        raise Error(f"Formato de config desconhecido em {config_path}: {config.get('format')!r}")
+        raise Error(f"Unknown config format at {config_path}: {config.get('format')!r}")
     try:
         return Project(root=root, id=config["project_id"], name=config["name"])
     except KeyError as exc:
-        raise Error(f"Campo {exc} ausente em {config_path}") from exc
+        raise Error(f"Field {exc} missing from {config_path}") from exc

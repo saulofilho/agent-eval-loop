@@ -1,2 +1,2 @@
 class Error(Exception):
-    """Erro esperado, mostrado ao usuário sem traceback."""
+    """Expected error, shown to the user without a traceback."""

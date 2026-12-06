@@ -19,14 +19,14 @@ def test_migrate_creates_all_tables(tmp_path):
     c = store.connect(tmp_path / "x.db")
     assert store.migrate(c) == store.latest_version() >= 1
     assert set(store.counts(c)) == set(store.TABLES)
-    # Rodar de novo não faz nada.
+    # Running it again does nothing.
     assert store.migrate(c) == store.latest_version()
 
 
 def test_newer_database_is_refused(tmp_path):
     c = store.connect(tmp_path / "x.db")
     c.execute(f"PRAGMA user_version = {store.latest_version() + 1}")
-    with pytest.raises(Error, match="mais nova"):
+    with pytest.raises(Error, match="newer"):
         store.migrate(c)
 
 
@@ -41,7 +41,7 @@ def test_run_span_score_roundtrip_and_cascade(conn):
     t = now()
     with c:
         c.execute(
-            "INSERT INTO runs (id, project_id, name, started_at) VALUES ('r1', ?, 'suporte', ?)",
+            "INSERT INTO runs (id, project_id, name, started_at) VALUES ('r1', ?, 'support', ?)",
             (project.id, t),
         )
         c.execute(

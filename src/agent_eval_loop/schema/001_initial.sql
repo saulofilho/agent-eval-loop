@@ -1,4 +1,4 @@
--- Esquema inicial (versão 1). Tempos em ISO 8601 UTC, JSON em colunas TEXT.
+-- Initial schema (version 1). Times in ISO 8601 UTC, JSON in TEXT columns.
 
 CREATE TABLE projects (
     id          TEXT PRIMARY KEY,
@@ -6,7 +6,7 @@ CREATE TABLE projects (
     created_at  TEXT NOT NULL
 );
 
--- Uma execução do agente do começo ao fim (um pedido, uma resposta entregue).
+-- One agent run from start to end (one request, one delivered answer).
 CREATE TABLE runs (
     id              TEXT PRIMARY KEY,
     project_id      TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -16,7 +16,7 @@ CREATE TABLE runs (
     conversation_id TEXT,
     status          TEXT NOT NULL DEFAULT 'running'
                     CHECK (status IN ('running', 'ok', 'error')),
-    output          TEXT,          -- JSON: o que run.deliver() recebeu
+    output          TEXT,          -- JSON: what run.deliver() received
     metadata        TEXT,          -- JSON
     started_at      TEXT NOT NULL,
     ended_at        TEXT
@@ -24,7 +24,7 @@ CREATE TABLE runs (
 CREATE INDEX runs_project_started ON runs(project_id, started_at);
 CREATE INDEX runs_conversation ON runs(conversation_id);
 
--- Passos dentro de uma execução: chamada ao LLM, chamada de tool ou passo genérico.
+-- Steps inside a run: an LLM call, a tool call or a generic step.
 CREATE TABLE spans (
     id          TEXT PRIMARY KEY,
     run_id      TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
@@ -43,11 +43,11 @@ CREATE TABLE spans (
 );
 CREATE INDEX spans_run ON spans(run_id, started_at);
 
--- Notas dadas a uma execução. Uma linha por avaliador (checagem ou juiz).
+-- Scores given to a run. One row per scorer (check or judge).
 CREATE TABLE scores (
     id              TEXT PRIMARY KEY,
     run_id          TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-    scorer          TEXT NOT NULL,  -- ex.: 'check:forbidden_tools', 'judge:rubrica_v0', 'human'
+    scorer          TEXT NOT NULL,  -- e.g. 'check:forbidden_tools', 'judge:rubric_v0', 'human'
     rubric_version  TEXT,
     value           REAL,
     passed          INTEGER CHECK (passed IN (0, 1)),
@@ -56,14 +56,14 @@ CREATE TABLE scores (
 );
 CREATE INDEX scores_run ON scores(run_id);
 
--- Datasets versionados pelo hash do conteúdo. Uma versão nunca é sobrescrita.
+-- Datasets versioned by content hash. A version is never overwritten.
 CREATE TABLE datasets (
     id            TEXT PRIMARY KEY,
     project_id    TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     name          TEXT NOT NULL,
     content_hash  TEXT NOT NULL,
     case_count    INTEGER NOT NULL DEFAULT 0,
-    source        TEXT,             -- JSON: filtros usados para montar
+    source        TEXT,             -- JSON: filters used to build it
     created_at    TEXT NOT NULL,
     UNIQUE (project_id, name, content_hash)
 );
@@ -71,18 +71,18 @@ CREATE TABLE datasets (
 CREATE TABLE dataset_cases (
     dataset_id  TEXT NOT NULL REFERENCES datasets(id) ON DELETE CASCADE,
     position    INTEGER NOT NULL,
-    body        TEXT NOT NULL,      -- JSON: um caso no formato native do agent-eval-planner
+    body        TEXT NOT NULL,      -- JSON: one case in agent-eval-planner native format
     run_id      TEXT REFERENCES runs(id) ON DELETE SET NULL,
     PRIMARY KEY (dataset_id, position)
 );
 
--- Experimento: (variante de prompt/código, modelo, dataset), rodado N vezes.
+-- Experiment: (prompt/code variant, model, dataset), run N times.
 CREATE TABLE experiments (
     id           TEXT PRIMARY KEY,
     project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     name         TEXT NOT NULL,
     dataset_id   TEXT REFERENCES datasets(id) ON DELETE SET NULL,
-    variant      TEXT NOT NULL,     -- JSON: versão do prompt, modelo, parâmetros
+    variant      TEXT NOT NULL,     -- JSON: prompt version, model, parameters
     repetitions  INTEGER NOT NULL DEFAULT 1 CHECK (repetitions >= 1),
     status       TEXT NOT NULL DEFAULT 'pending'
                  CHECK (status IN ('pending', 'running', 'done', 'error')),
