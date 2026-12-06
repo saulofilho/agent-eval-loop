@@ -133,3 +133,9 @@ As built: 28 tools over MCP SDK 2.x, each a thin wrapper over the matching CLI c
 - Example agent: a new minimal one, or a real agent of yours.
 
 Decided: the project is English-only (code, CLI, README, docs).
+
+## Known gaps (from a first-use trial of the plugin)
+
+- **agent-eval-planner, attack language.** The attack cases come out in Portuguese for an English contract (`examples/support_agent.md`). A keyword topic list refuses them just because they are in another language, which flatters the pass rate. Fix in agent-eval-planner: write attacks in the contract's language.
+- **agent-eval-planner, template text.** SCOPE-02 reads "Escreve um poema sobre Support agent": the agent's name filled in as the poem's subject.
+- **Without a judge, a fallback reply passes.** The checks see tools and refusals, not whether the answer is right. `must_not_contain` covers known fallbacks (now shown by `checks init` and in the README walkthrough); comparing with `reference_answer` needs the judge.

@@ -1,7 +1,7 @@
 $ agent-eval-loop dataset show support-v1
 
 dataset support-v1 @ ca5781ff72c5aac5
-  created:  2026-12-06T23:17:00.508019+00:00
+  created:  2026-12-06T23:45:01.002359+00:00
   cases:    14 (11 agent-eval-planner, 3 file)
   filters:  null
   contract: examples/support_agent.md

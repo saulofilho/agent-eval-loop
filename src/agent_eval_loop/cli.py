@@ -267,6 +267,19 @@ def cmd_traces(args: argparse.Namespace) -> int:
     return 0
 
 
+def checks_hint(capability: str) -> str:
+    """Which checks.json keys apply where: experiments take some of them from each case."""
+    from .evalconfig import POLICY_KEYS
+    from .experiments import CASE_KEYS
+
+    shared = [k for k in POLICY_KEYS if k not in CASE_KEYS and k != "planner"]
+    return (f"Edit the file to add more checks. Every key applies to every recorded run of "
+            f"{capability} (`score`) and to every dataset case (`experiment run`, `improve`):\n"
+            f"  {', '.join(shared)}\n"
+            f"  e.g. \"must_not_contain\": [\"(?i)could not find that\"] fails a fallback reply.\n"
+            f"Except in experiments, where each case sets its own {', '.join(CASE_KEYS)}.")
+
+
 def cmd_checks(args: argparse.Namespace) -> int:
     from .evalconfig import load_checks, write_checks
 
@@ -302,7 +315,7 @@ def cmd_checks(args: argparse.Namespace) -> int:
     print(f"Wrote {args.capability} to {path}")
     for key, value in policy.items():
         print(f"  {key}: {json.dumps(value, ensure_ascii=False)}")
-    print("Edit the file to add forbidden_tools, expected_tools, output, must_not_contain, refusal…")
+    print(checks_hint(args.capability))
     return 0
 
 

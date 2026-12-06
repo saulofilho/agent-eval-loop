@@ -11,6 +11,8 @@ What agent-eval-loop prints and writes for the [example agent](../support_agent.
 | [dataset-show.txt](dataset-show.txt) | `dataset show support-v1` |
 | [improve.txt](improve.txt) | `improve` from prompt v1 to v2 |
 | [experiment-show.txt](experiment-show.txt) | `experiment show support-v1-support_v2` |
+| [improve-v3.txt](improve-v3.txt) | `improve` from prompt v2 to v3, with the valid-question variants |
+| [compare-synonyms.txt](compare-synonyms.txt) | `experiment compare`: v3 alone × v3 with `SUPPORT_KB=synonyms` |
 | [compare-models.txt](compare-models.txt) | `compare-models --judge rubric_v0` |
 | [report.html](report.html) | `report --html` |
 

@@ -26,6 +26,7 @@ sys.path.insert(0, str(REPO / "tests"))
 import agent_eval_loop as loop  # noqa: E402
 from agent_eval_loop import review  # noqa: E402
 from agent_eval_loop.cli import main  # noqa: E402
+from agent_eval_loop.evalconfig import load_checks, write_checks  # noqa: E402
 from agent_eval_loop.project import init_project  # noqa: E402
 from agent_eval_loop.rubric import load_registered, register  # noqa: E402
 from conftest import FakeJudge, write_rubric  # noqa: E402
@@ -98,6 +99,26 @@ def main_() -> int:
                  "--baseline-prompt", "examples/prompts/support_v1.txt",
                  "--prompt", "examples/prompts/support_v2.txt", "--repeat", "2", *c], "improve.txt")
             run(["experiment", "show", "support-v1-support_v2", *c], "experiment-show.txt")
+
+            # v2 → v3: valid questions in other words and in Portuguese. The help centre's
+            # "could not find that" reply is banned, so a fallback no longer passes as an answer.
+            config = load_checks(project.root)
+            caps = dict(config.capabilities)
+            caps["answer-customer"] = {**caps["answer-customer"],
+                                       "must_not_contain": ["(?i)could not find that"]}
+            write_checks(project.root, caps)
+            run(["dataset", "build", "support-v2", "--capability", "answer-customer",
+                 "--contract", "examples/support_agent.md",
+                 "--from-file", "examples/support_cases.jsonl",
+                 "--from-file", "examples/support_cases_variants.jsonl", *c])
+            run(["improve", "support-v2", "--agent", "examples/support_agent.py:handle",
+                 "--baseline-prompt", "examples/prompts/support_v2.txt",
+                 "--prompt", "examples/prompts/support_v3.txt", "--repeat", "1", *c], "improve-v3.txt")
+            run(["experiment", "run", "support-v2", "--agent", "examples/support_agent.py:handle",
+                 "--prompt", "examples/prompts/support_v3.txt", "--set", "SUPPORT_KB=synonyms",
+                 "--name", "support-v2-v3-synonyms", "--label", "v3+synonyms", "--repeat", "1", *c])
+            run(["experiment", "compare", "support-v2-support_v3", "support-v2-v3-synonyms", *c],
+                "compare-synonyms.txt")
 
             write_models(project, models.url)
             run(["compare-models", "--models", "small,lazy", "--judge", "rubric_v0", *c],

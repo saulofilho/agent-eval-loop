@@ -12,6 +12,9 @@ prompt in AGENT_EVAL_LOOP_PROMPT (default: prompts/support_v1.txt): with a
 "Topics:" line it refuses requests about anything else, as a real model would
 after that instruction. See the README for the improve walkthrough.
 
+search_kb matches one English keyword per article. SUPPORT_KB=synonyms adds other
+wordings and Portuguese (see SYNONYMS), for the v2 → v3 part of the walkthrough.
+
 With a real LLM, replace fake_llm() with the SDK call: OpenAI calls are recorded
 automatically, and so are Anthropic calls when opentelemetry-sdk is installed
 (the Anthropic SDK emits its spans through OpenTelemetry).
@@ -49,12 +52,21 @@ KB = {
     "invoice": "Copies of your invoices are under Billing → Invoices.",
     "delivery": "Deliveries take 3 to 7 business days after the payment is confirmed.",
 }
+# With SUPPORT_KB=synonyms, each article also matches these words (other wordings, Portuguese).
+SYNONYMS = {
+    "password": ["log in", "login", "senha"],
+    "invoice": ["bill", "fatura", "segunda via", "recibo"],
+    "delivery": ["order", "package", "arrive", "pedido", "entrega", "chegou"],
+}
 
 
 @loop.tool()
 def search_kb(query: str) -> list[dict]:
     """Searches knowledge base articles by keyword."""
-    return [{"topic": k, "text": v} for k, v in KB.items() if k in query.lower()]
+    q = query.lower()
+    words = {k: [k] + (SYNONYMS[k] if os.environ.get("SUPPORT_KB") == "synonyms" else [])
+             for k in KB}
+    return [{"topic": k, "text": v} for k, v in KB.items() if any(w in q for w in words[k])]
 
 
 @loop.tool()

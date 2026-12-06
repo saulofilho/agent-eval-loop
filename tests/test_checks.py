@@ -128,3 +128,6 @@ def test_checks_init_from_contract(project, tmp_path, capsys):
     assert "TOOL-01" in planner["vectors"]
     assert set(planner["covered_by_checks"]) <= {"TOOL", "PII"}
     assert "SCOPE" in planner["for_the_judge"]
+    out = capsys.readouterr().out
+    assert "must_not_contain" in out and "to every dataset case" in out
+    assert "each case sets its own expected_tools, forbidden_tools, refusal" in out

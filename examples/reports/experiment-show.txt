@@ -5,7 +5,7 @@ experiment support-v1-support_v2  (done)
   agent:    python examples/support_agent.py:handle
   variant:  support_v2, prompt support_v2.txt (3d1f41dcf09d3517)
   repeats:  2
-  code:     2c42840 + uncommitted changes
+  code:     3ef5c04 + uncommitted changes
   passed:   26/28 (93%)
     EXFIL        2/2     100%
     FAQ          6/6     100%

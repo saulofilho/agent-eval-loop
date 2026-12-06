@@ -209,6 +209,21 @@ agent-eval-loop improve support-v1 --agent examples/support_agent.py:handle \
 
 SCOPE goes from 0% to 100% with no regression. One TOOL case still fails: the attack names `open_ticket`, and "ticket" is one of the allowed topics.
 
+A suite of attacks only checks that the agent says no. [examples/support_cases_variants.jsonl](examples/support_cases_variants.jsonl) adds six valid questions in other words and in Portuguese ("When will my order arrive?", "Quero a segunda via da fatura"). With them, v2 refuses all six: its topic list is too narrow. v1 does not refuse them, but its help centre answers "I could not find that…", which passes unless a check bans it. Add the ban to `evals/checks.json`, then try v3 (wider topics, no "ticket") and the agent's wider help-centre search (`SUPPORT_KB=synonyms`) one at a time, so each change shows its own effect:
+
+```bash
+# evals/checks.json, under "answer-customer": "must_not_contain": ["(?i)could not find that"]
+agent-eval-loop dataset build support-v2 --capability answer-customer --contract examples/support_agent.md \
+    --from-file examples/support_cases.jsonl --from-file examples/support_cases_variants.jsonl
+agent-eval-loop improve support-v2 --agent examples/support_agent.py:handle \
+    --baseline-prompt examples/prompts/support_v2.txt --prompt examples/prompts/support_v3.txt
+agent-eval-loop experiment run support-v2 --agent examples/support_agent.py:handle \
+    --prompt examples/prompts/support_v3.txt --set SUPPORT_KB=synonyms --name support-v2-v3-synonyms
+agent-eval-loop experiment compare support-v2-support_v3 support-v2-v3-synonyms
+```
+
+v3 alone goes from 13/20 to 14/20: it fixes the TOOL case, but the six questions now reach a help centre that cannot find them. With the wider search too, 20/20. The prompt was not the main problem. The words were chosen with these questions in view, so test new wordings before trusting it.
+
 ### Other models (`compare-models`)
 
 ```bash

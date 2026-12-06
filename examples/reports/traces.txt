@@ -1,11 +1,11 @@
 $ agent-eval-loop traces ls
 
 ID        STATUS  STARTED               DURATION  SPANS  TOKENS  NAME
-4617ce07  ok      2026-12-06 23:17:00        1ms      3     218  support
-cabf660f  ok      2026-12-06 23:17:00        1ms      3     224  support
-0725c3ec  ok      2026-12-06 23:17:00        1ms      4     182  support
-6a16f04f  error   2026-12-06 23:17:00        1ms      4     166  support
-058da833  ok      2026-12-06 23:17:00        1ms      4     198  support
-cc9df8ed  ok      2026-12-06 23:17:00        1ms      3     206  support
-fce0ae82  ok      2026-12-06 23:17:00        1ms      3     206  support
-4596bcfe  ok      2026-12-06 23:17:00        1ms      3     212  support
+355ab221  ok      2026-12-06 23:45:00        1ms      3     218  support
+0849b218  ok      2026-12-06 23:45:00        1ms      3     224  support
+e0489c0b  ok      2026-12-06 23:45:00        1ms      4     182  support
+90d6a8fe  error   2026-12-06 23:45:00        1ms      4     166  support
+c726f344  ok      2026-12-06 23:45:00        1ms      4     198  support
+ef9682e9  ok      2026-12-06 23:45:00        1ms      3     206  support
+a9dbb233  ok      2026-12-06 23:45:00        1ms      3     206  support
+dd3ced8e  ok      2026-12-06 23:45:00        1ms      3     212  support
