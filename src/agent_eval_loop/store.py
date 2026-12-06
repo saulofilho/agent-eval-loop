@@ -1,0 +1,64 @@
+"""Banco SQLite do projeto: conexão e migrações."""
+
+from __future__ import annotations
+
+import sqlite3
+from importlib import resources
+from pathlib import Path
+
+from .errors import Error
+
+TABLES = ("projects", "runs", "spans", "scores", "datasets", "dataset_cases", "experiments")
+
+
+def _migrations() -> list[tuple[int, str]]:
+    """Arquivos schema/NNN_*.sql em ordem. O número é a versão que o arquivo cria."""
+    found = []
+    for item in resources.files("agent_eval_loop").joinpath("schema").iterdir():
+        if item.name.endswith(".sql"):
+            found.append((int(item.name.split("_", 1)[0]), item.read_text(encoding="utf-8")))
+    return sorted(found)
+
+
+def latest_version() -> int:
+    migrations = _migrations()
+    return migrations[-1][0] if migrations else 0
+
+
+def connect(path: Path) -> sqlite3.Connection:
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    return conn
+
+
+def schema_version(conn: sqlite3.Connection) -> int:
+    return conn.execute("PRAGMA user_version").fetchone()[0]
+
+
+def migrate(conn: sqlite3.Connection) -> int:
+    """Aplica as migrações pendentes, cada uma numa transação. Devolve a versão final."""
+    current = schema_version(conn)
+    latest = latest_version()
+    if current > latest:
+        raise Error(
+            f"O banco está na versão {current} do esquema, mais nova que esta "
+            f"instalação ({latest}). Atualize o agent-eval-loop."
+        )
+    for version, sql in _migrations():
+        if version <= current:
+            continue
+        # executescript faz COMMIT antes; o BEGIN explícito mantém a migração atômica.
+        try:
+            conn.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {version};\nCOMMIT;")
+        except sqlite3.Error as exc:
+            if conn.in_transaction:
+                conn.rollback()
+            raise Error(f"Falha ao aplicar a migração {version}: {exc}") from exc
+        current = version
+    return current
+
+
+def counts(conn: sqlite3.Connection) -> dict[str, int]:
+    return {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in TABLES}
