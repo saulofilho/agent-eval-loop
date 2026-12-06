@@ -238,6 +238,8 @@ def runs_to_judge(conn: sqlite3.Connection, rubric: Rubric, *, run_id: str | Non
     if run_id:
         sql += " AND id = ?"
         args.append(run_id)
+    else:
+        sql += " AND experiment_id IS NULL"  # suite-runner runs are scored by the runner
     if not rejudge:
         sql += " AND NOT EXISTS (SELECT 1 FROM scores s WHERE s.run_id = r.id AND s.scorer = ?)"
         args.append(JUDGE_PREFIX + rubric.id)

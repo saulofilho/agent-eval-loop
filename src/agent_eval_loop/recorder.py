@@ -101,13 +101,15 @@ class Recorder:
 
     def start_run(self, *, id: str, name: str, source: str = "sdk", intent: str | None = None,
                   conversation_id: str | None = None, capability: str | None = None,
-                  metadata: dict | None = None, started_at: str | None = None) -> None:
+                  metadata: dict | None = None, started_at: str | None = None,
+                  experiment_id: str | None = None) -> None:
         with self._lock, self._conn:
             self._conn.execute(
                 "INSERT INTO runs (id, project_id, name, source, capability, intent,"
-                " conversation_id, metadata, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " conversation_id, metadata, started_at, experiment_id)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (id, self.project.id, name, source, capability, self._text(intent),
-                 conversation_id, self._json(metadata), started_at or now()),
+                 conversation_id, self._json(metadata), started_at or now(), experiment_id),
             )
 
     def finish_run(self, id: str, *, status: str, output: Any = None,

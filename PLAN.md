@@ -82,7 +82,7 @@ Two layers, in this order:
 
 **Done when:** `agent-eval-loop dataset build --from-traces --min-score ...` produces a suite that `validate` accepts with no errors.
 
-## Phase 4 — Run and improve
+## Phase 4 — Run and improve ✅
 
 - Suite runner against a live agent, through an adapter:
   - Python function (`module:function`)
@@ -94,6 +94,8 @@ Two layers, in this order:
 - `compare-models`: replays the same recorded calls on other models and compares score, cost and latency.
 
 **Done when:** on the example agent, a prompt change that fixes a SCOPE vector shows up in the report as a SCOPE improvement, with no regression in the other vectors.
+
+As built: the interval is a paired bootstrap over cases. `compare-models` does not run tools again: tool messages are flattened to text and those calls are marked approximate. Models and prices come from `evals/models.json`, which you fill in.
 
 ## Phase 5 — HTML report
 

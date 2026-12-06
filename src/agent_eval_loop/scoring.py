@@ -37,6 +37,8 @@ def runs_to_score(conn: sqlite3.Connection, *, prefix: str, run_id: str | None =
     if run_id:
         sql += " AND id = ?"
         args.append(run_id)
+    else:
+        sql += " AND experiment_id IS NULL"  # suite-runner runs are scored by the runner
     if not rescore:
         sql += " AND NOT EXISTS (SELECT 1 FROM scores s WHERE s.run_id = r.id AND s.scorer LIKE ?)"
         args.append(prefix + "%")

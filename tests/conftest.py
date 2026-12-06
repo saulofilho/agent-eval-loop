@@ -26,6 +26,25 @@ def _sdk_off_after_test():
     tracing.shutdown()
 
 
+@pytest.fixture(autouse=True)
+def _close_connections(monkeypatch):
+    """Tests open the database freely; close every connection after the test."""
+    from agent_eval_loop.project import Project
+
+    opened = []
+    real = Project.connect
+
+    def connect(self, *args, **kwargs):
+        conn = real(self, *args, **kwargs)
+        opened.append(conn)
+        return conn
+
+    monkeypatch.setattr(Project, "connect", connect)
+    yield
+    for conn in opened:
+        conn.close()
+
+
 def rows(project, sql, *args):
     conn = project.connect()
     try:

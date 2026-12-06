@@ -24,7 +24,7 @@ HUMAN_PREFIX = "human:"
 def candidates(conn: sqlite3.Connection, rubric: Rubric, *, sample: int, seed: int | None) -> list[str]:
     """Judged runs with no human score yet, sampled at random (reproducible with seed)."""
     ids = [r[0] for r in conn.execute(
-        "SELECT r.id FROM runs r WHERE EXISTS (SELECT 1 FROM scores s WHERE s.run_id = r.id"
+        "SELECT r.id FROM runs r WHERE r.experiment_id IS NULL AND EXISTS (SELECT 1 FROM scores s WHERE s.run_id = r.id"
         " AND s.scorer = ?) AND NOT EXISTS (SELECT 1 FROM scores s WHERE s.run_id = r.id"
         " AND s.scorer = ?) ORDER BY r.started_at",
         (JUDGE_PREFIX + rubric.id, HUMAN_PREFIX + rubric.id))]

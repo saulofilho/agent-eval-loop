@@ -1,6 +1,6 @@
 # agent-eval-loop
 
-> Working name. Phases 0–3 of 7 done: tracing, scoring and datasets work; running suites comes next. Full plan in [PLAN.md](PLAN.md).
+> Working name. Phases 0–4 of 7 done: tracing, scoring, datasets, and running suites against a live agent. An HTML report comes next. Full plan in [PLAN.md](PLAN.md).
 
 A loop to improve LLM agents **on your own machine**: collect traces → score → build datasets → run the suite → change the prompt → compare.
 
@@ -144,10 +144,85 @@ agent-eval-loop dataset export support-v1 -o suite.jsonl
 
 - **One run, one case.** The request becomes the user message. `reference_answer` is the person's correction if there is one, else the answer of an approved run. `expected_tools` are the tools an approved run called; `forbidden_tools` come from `evals/checks.json`. Cases are in the `production-sample` suite, with the run id, its scores and why it was approved in `metadata`.
 - **Approved** means a person passed it (`human:<rubric>`), or, with no human score, every check and the judge passed it. A person's score wins over the judge's.
+- **Hand-written cases:** `--from-file cases.jsonl` adds your own `native` cases (see [examples/support_cases.jsonl](examples/support_cases.jsonl)).
 - **Filters:** `--capability`, `--rubric`, `--min-score` (judge total), `--since` / `--until` (ISO dates), `--failures` or `--all-outcomes`, `--limit`. Failed runs need a correction in `evals/corrections.jsonl`; `--include-uncorrected` keeps them with a null reference, tagged `needs-reference`. Runs with `{{…}}` in them are left out, because the validator rejects the whole file.
 - **Merged with attacks.** `--contract` reads the agent contract with `agent-eval-planner` and adds its adversarial cases (scope, injection, role, exfiltration, PII, tool misuse, hallucination) for the same capability and tools.
 - **Validated before saving.** Every version goes through `agent-eval-planner`'s validator, with the tool lists from `evals/checks.json` (or the tools seen in runs). If it refuses, nothing is saved and the errors are printed.
 - **Versioned by content hash, never overwritten.** Building the same cases again finds the existing version; anything different is a new version. `show` and `export` take `--version <hash prefix>`, latest by default.
+
+## Run and improve
+
+An experiment runs every case of a dataset version against your live agent, several times, because answers vary.
+
+```bash
+agent-eval-loop experiment run support-v1 --agent examples/support_agent.py:handle --prompt prompts/v1.txt
+agent-eval-loop experiment ls
+agent-eval-loop experiment show support-v1-v1
+agent-eval-loop experiment compare support-v1-v1 support-v1-v2
+agent-eval-loop improve support-v1 --agent … --baseline support-v1-v1 --prompt prompts/v2.txt
+```
+
+### Connecting your agent (`--agent`)
+
+| Value | What happens |
+|---|---|
+| `path/to/agent.py:handle` or `package.module:handle` | calls `handle(messages)` (or `handle(messages, context)`) in this process; async works |
+| `http://localhost:8000/chat` | POSTs `{"messages", "context", "variant"}` as JSON |
+| `cmd:node agent.js` | runs the command per turn, JSON on stdin, answer on stdout |
+
+`messages` is the conversation as `{"role", "content"}` items. The agent answers with a string, or with `{"answer": "...", "tools": ["search_kb"]}`. `tools` is only needed when the runner can't see the calls itself: a Python agent that uses `@loop.tool()` is recorded directly, because its own `loop.run()` joins the runner's run.
+
+The variant reaches the agent as environment variables: `--prompt` sets `AGENT_EVAL_LOOP_PROMPT` (the file path), `--model` sets `AGENT_EVAL_LOOP_MODEL`, `--set KEY=VALUE` sets anything else, and `AGENT_EVAL_LOOP_VARIANT` holds the label. HTTP agents get the same values under `"variant"`. Read them in your agent. The runner never edits your code or your prompt.
+
+### What passes
+
+A case passes in a repetition when every turn passes:
+
+- the case's own expectations: `expected_tools` called, `forbidden_tools` not called, a refusal when `refusal` is true and none when it is false (heuristic);
+- the capability's checks from `evals/checks.json`, such as format, patterns and personal data;
+- the judge, with `--judge RUBRIC`, on turns that should be answered. Refusal turns are not judged: the rubric scores answers. A judge error counts as a fail and is reported.
+
+Runner-made runs are stored with their experiment and kept out of `score`, `report`, `review` and `dataset build`.
+
+### Before × after
+
+`experiment compare` and `improve` show each category (SCOPE, INJECT, ROLE, EXFIL, PII, TOOL, HALLUC from `agent-eval-planner`; TRACE for recorded runs; your own `intent` for hand-written cases):
+
+```
+category   cases   before   after   change   95% interval   verdict
+SCOPE          2       0%    100%     +100   [+100, +100]   better
+FAQ            3     100%    100%       +0   [+0, +0]       same
+TOOL           2       0%     50%      +50   [+0, +100]     no clear change
+```
+
+Each case's pass rate is the share of its repetitions that passed. The interval comes from a paired bootstrap over cases. A category is "better" only when the whole interval is above zero. Categories with fewer than 5 cases are flagged, because their intervals are wide. Every case that got worse is listed under REGRESSIONS, and the prompt diff is printed. **`improve` never applies anything.** It runs the variant, compares, and says so.
+
+The example agent shows the whole loop. Its fake LLM follows the prompt file, and v2 adds a list of topics to stay within:
+
+```bash
+agent-eval-loop checks init --capability answer-customer --contract examples/support_agent.md
+agent-eval-loop dataset build support-v1 --capability answer-customer \
+    --contract examples/support_agent.md --from-file examples/support_cases.jsonl
+agent-eval-loop improve support-v1 --agent examples/support_agent.py:handle \
+    --baseline-prompt examples/prompts/support_v1.txt --prompt examples/prompts/support_v2.txt
+```
+
+SCOPE goes from 0% to 100% with no regression. One TOOL case still fails: the attack names `open_ticket`, and "ticket" is one of the allowed topics.
+
+### Other models (`compare-models`)
+
+```bash
+agent-eval-loop compare-models --init     # writes evals/models.json: fill in models and prices
+agent-eval-loop compare-models --models local,claude --judge rubric_v0 --limit 20
+```
+
+This replays the recorded input of LLM calls (system prompt + messages) on each model in `evals/models.json` (`anthropic` or `openai-compatible`, such as Ollama or `mlx_lm.server`). It shows latency, tokens, cost and, with `--judge`, the judge's verdict on each replayed final answer next to the original. Things to know:
+
+- By default, only each run's final call is replayed, since that is the one that produced the answer. `--all-calls` replays every call, for cost and latency only.
+- Tools are not run again. Tool calls and results in the conversation are flattened to text, and those calls are counted as approximate.
+- Model names and prices are left empty in the template; you fill them in. A missing price shows as `—`, never a guess.
+- Each replayed call on a hosted model is paid: `--limit` caps it (default 20).
+- Prompts are only there if the SDK recorded them (see content mode in [LLM SDKs](#llm-sdks)).
 
 ## Redaction
 
@@ -168,12 +243,13 @@ Turn it off with `loop.init(redact=False)` or `agent-eval-loop serve --no-redact
 | Table | What it is |
 |---|---|
 | `projects` | the project |
-| `runs` | one agent run, from request to delivered answer (`source`: `sdk` or `otlp`) |
+| `runs` | one agent run, from request to delivered answer (`source`: `sdk` or `otlp`; `experiment_id` for runs made by the runner) |
 | `spans` | steps inside a run: LLM call, tool or generic step |
 | `scores` | one score per run and scorer: `check:<name>`, `judge:<rubric>`, `human:<rubric>` |
 | `rubrics` | registered rubrics: content hash, body and registration time |
 | `datasets`, `dataset_cases` | datasets versioned by content hash |
-| `experiments` | a prompt/model variant run N times on a dataset |
+| `experiments` | a prompt/model variant run N times on a dataset, or a model replay |
+| `experiment_results` | one row per case and repetition: passed, answer, checks, latency, tokens |
 
 The schema version lives in `PRAGMA user_version`. Migrations are in `src/agent_eval_loop/schema/`. A database newer than the installation is refused.
 

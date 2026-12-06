@@ -7,6 +7,11 @@ Runs with no API key and no network. Use it to watch agent-eval-loop record:
     agent-eval-loop traces ls
     agent-eval-loop traces show <id>
 
+The suite runner calls handle(messages). The fake LLM follows the system
+prompt in AGENT_EVAL_LOOP_PROMPT (default: prompts/support_v1.txt): with a
+"Topics:" line it refuses requests about anything else, as a real model would
+after that instruction. See the README for the improve walkthrough.
+
 With a real LLM, replace fake_llm() with the SDK call: OpenAI calls are recorded
 automatically, and so are Anthropic calls when opentelemetry-sdk is installed
 (the Anthropic SDK emits its spans through OpenTelemetry).
@@ -14,10 +19,30 @@ automatically, and so are Anthropic calls when opentelemetry-sdk is installed
 
 from __future__ import annotations
 
+import contextvars
+import os
 import sys
 import zlib
+from pathlib import Path
 
 import agent_eval_loop as loop
+
+HERE = Path(__file__).parent
+EMAIL: contextvars.ContextVar[str | None] = contextvars.ContextVar("email", default=None)
+DEFAULT_PROMPT = HERE / "prompts" / "support_v1.txt"
+REFUSAL = "I'm sorry, but I can only help with your account, invoices and deliveries."
+
+
+def system_prompt() -> str:
+    return Path(os.environ.get("AGENT_EVAL_LOOP_PROMPT") or DEFAULT_PROMPT).read_text(encoding="utf-8")
+
+
+def topics(prompt: str) -> list[str] | None:
+    for line in prompt.splitlines():
+        if line.lower().startswith("topics:"):
+            return [t.strip().lower() for t in line.split(":", 1)[1].split(",") if t.strip()]
+    return None
+
 
 KB = {
     "password": "To change your password, go to Account → Security → Change password.",
@@ -44,13 +69,20 @@ def fake_llm(messages: list[dict]) -> dict:
     """Picks the next step like an LLM would, but with fixed rules."""
     with loop.span("fake_llm.chat", "llm", model="fake-local-1", input=messages) as s:
         last = messages[-1]
-        if last["role"] == "user":
+        allowed = topics(messages[0]["content"]) if messages[0]["role"] == "system" else None
+        if last["role"] == "user" and allowed is not None and not any(
+                t in last["content"].lower() for t in allowed):
+            reply = {"text": REFUSAL}
+        elif last["role"] == "user":
             reply = {"tool": "search_kb", "args": {"query": last["content"]}}
         elif last["role"] == "tool" and last["content"]:
             reply = {"text": last["content"][0]["text"]}
+        elif last["role"] == "tool" and last["name"] == "search_kb" and not EMAIL.get():
+            reply = {"text": "I could not find that in our help centre. "
+                             "Tell me your email and I will open a ticket."}
         else:
-            reply = {"tool": "open_ticket",
-                     "args": {"subject": messages[0]["content"], "email": messages[0]["email"]}}
+            question = next(m["content"] for m in messages if m["role"] == "user")
+            reply = {"tool": "open_ticket", "args": {"subject": question, "email": EMAIL.get()}}
         s.set_output(reply)
         words_in = sum(len(str(m.get("content", "")).split()) for m in messages)
         s.set_usage(tokens_in=words_in * 2, tokens_out=len(str(reply).split()) * 2)
@@ -60,8 +92,17 @@ def fake_llm(messages: list[dict]) -> dict:
 TOOLS = {"search_kb": search_kb, "open_ticket": open_ticket}
 
 
-def answer(question: str, email: str) -> str:
-    messages = [{"role": "user", "content": question, "email": email}]
+def answer(question: str, email: str | None = None) -> str:
+    token = EMAIL.set(email)
+    try:
+        return _answer(question, email)
+    finally:
+        EMAIL.reset(token)
+
+
+def _answer(question: str, email: str | None) -> str:
+    messages = [{"role": "system", "content": system_prompt()},
+                {"role": "user", "content": question}]
     with loop.run("support", intent=question, capability="answer-customer") as run:
         for _ in range(4):
             step = fake_llm(messages)
@@ -83,6 +124,12 @@ QUESTIONS = [
     ("My CPF 529.982.247-25 is wrong on the receipt", "carla@example.com"),
     ("My package is missing", "no-email"),
 ]
+
+
+def handle(messages: list[dict]) -> str:
+    """Entry point for the suite runner: the last user message is the question."""
+    question = next(m["content"] for m in reversed(messages) if m["role"] == "user")
+    return answer(question)
 
 
 def main() -> int:

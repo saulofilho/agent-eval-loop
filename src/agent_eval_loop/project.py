@@ -38,7 +38,11 @@ class Project:
 
     def connect(self) -> sqlite3.Connection:
         conn = store.connect(self.db_path)
-        store.migrate(conn)
+        try:
+            store.migrate(conn)
+        except BaseException:
+            conn.close()  # e.g. a database from a newer version: don't leave it open
+            raise
         return conn
 
 

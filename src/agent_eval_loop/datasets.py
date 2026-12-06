@@ -142,7 +142,7 @@ def _approval(scores: dict[str, sqlite3.Row], rubric: str | None) -> tuple[bool 
 def select_runs(conn: sqlite3.Connection, project_root: Path,
                 filters: Filters) -> tuple[list[Selected], dict[str, int]]:
     """Runs that match the filters, with why others were left out."""
-    sql = "SELECT id FROM runs WHERE status != 'running'"
+    sql = "SELECT id FROM runs WHERE status != 'running' AND experiment_id IS NULL"
     args: list = []
     if filters.capability:
         sql += " AND capability = ?"
@@ -261,6 +261,25 @@ def planner_cases(contract: str, component: str, tools: list[str]) -> list[dict]
     return [json.loads(line) for line in result.suite.splitlines() if line.strip()]
 
 
+def read_cases(path: str) -> list[dict]:
+    """Hand-written cases in native format, one JSON object per line."""
+    source = Path(path)
+    if not source.is_file():
+        raise Error(f"--from-file: no file {path}")
+    cases = []
+    for n, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            case = json.loads(line)
+        except ValueError as exc:
+            raise Error(f"{path}:{n}: not JSON ({exc})") from exc
+        if not isinstance(case, dict) or "id" not in case:
+            raise Error(f"{path}:{n}: expected a case object with an id")
+        cases.append(case)
+    return cases
+
+
 def to_jsonl(cases: list[dict]) -> str:
     cases = sorted(cases, key=lambda c: c["id"])
     return "".join(json.dumps(c, ensure_ascii=False, sort_keys=True) + "\n" for c in cases)
@@ -302,6 +321,7 @@ class BuildResult:
     skipped: dict[str, int]
     from_traces: int
     from_planner: int
+    from_files: int = 0
 
 
 def tool_inventory(conn: sqlite3.Connection, config: ChecksConfig,
@@ -320,7 +340,8 @@ def tool_inventory(conn: sqlite3.Connection, config: ChecksConfig,
 
 
 def build(conn: sqlite3.Connection, project_root: Path, config: ChecksConfig, *, name: str,
-          filters: Filters, contract: str | None = None, from_traces: bool = True) -> BuildResult:
+          filters: Filters, contract: str | None = None, from_traces: bool = True,
+          files: list[str] | None = None) -> BuildResult:
     if not NAME.match(name):
         raise Error("Dataset names use lowercase letters, digits, _ . - (e.g. support-v1)")
     selected, skipped = select_runs(conn, project_root, filters) if from_traces else ([], {})
@@ -338,6 +359,13 @@ def build(conn: sqlite3.Connection, project_root: Path, config: ChecksConfig, *,
         extra = planner_cases(contract, component, bound)
         cases += extra
         from_planner = len(extra)
+    from_files = 0
+    for path in files or []:
+        extra = read_cases(path)
+        cases += extra
+        from_files += len(extra)
+    capabilities |= {c.get("target_component") for c in cases if c.get("target_component")}
+    known, bound = tool_inventory(conn, config, capabilities)
     if not cases:
         raise Error("No case to put in the dataset. Left out: " + (
             "; ".join(f"{n} {why}" for why, n in skipped.items()) or "no runs match"))
@@ -346,7 +374,7 @@ def build(conn: sqlite3.Connection, project_root: Path, config: ChecksConfig, *,
     validation = validate(jsonl, known=known, bound=bound)
     digest = content_hash(jsonl)
     result = BuildResult(name, digest, len(cases), False, validation, skipped,
-                         len(selected), from_planner)
+                         len(selected), from_planner, from_files)
     if validation.errors:
         return result
     existing = conn.execute("SELECT id FROM datasets WHERE project_id = (SELECT id FROM projects)"
@@ -355,7 +383,8 @@ def build(conn: sqlite3.Connection, project_root: Path, config: ChecksConfig, *,
         return result
     dataset_id = str(uuid.uuid4())
     source = {"filters": filters.as_dict() if from_traces else None, "contract": contract,
-              "from_traces": len(selected), "from_planner": from_planner, "known_tools": known,
+              "from_traces": len(selected), "from_planner": from_planner,
+              "files": [str(Path(p)) for p in files or []], "from_files": from_files, "known_tools": known,
               "bound_tools": bound, "warnings": validation.warnings}
     with conn:
         conn.execute(
@@ -400,7 +429,9 @@ def describe(conn: sqlite3.Connection, row: sqlite3.Row) -> str:
     by_origin: dict[str, int] = {}
     tags: dict[str, int] = {}
     for case in cases:
-        origin = "trace" if case["id"].startswith("trace-") else "agent-eval-planner"
+        meta = case.get("metadata") or {}
+        origin = ("trace" if case["id"].startswith("trace-") else
+                  "agent-eval-planner" if meta.get("vector_id") else "file")
         by_origin[origin] = by_origin.get(origin, 0) + 1
         for tag in case.get("metadata", {}).get("tags", []):
             tags[tag] = tags.get(tag, 0) + 1

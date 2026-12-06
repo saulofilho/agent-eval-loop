@@ -59,10 +59,13 @@ def init(path: str | os.PathLike | None = None, *, redact: bool = True,
     None turns that off; a list picks which ones.
     """
     global _recorder
-    shutdown()
     start = path or os.environ.get(ENV_DIR) or Path.cwd()
     try:
         project = find_project(Path(start))
+        if (_recorder is not None and _recorder.project.root == project.root
+                and _recorder.redact_data == redact):
+            return True  # already on for this project: calling init() twice is harmless
+        shutdown()
         _recorder = Recorder(project, redact_data=redact)
     except Error as exc:
         warnings.warn(f"agent-eval-loop is off: {exc}", RuntimeWarning, stacklevel=2)
@@ -116,6 +119,7 @@ class Run:
         self._output: Any = None
         self._delivered = False
         self._metadata: dict = {}
+        self._hosting = False  # set by the suite runner: the agent's own run() joins this one
 
     def deliver(self, output: Any) -> None:
         self._output = output
@@ -128,13 +132,40 @@ class Run:
 @contextmanager
 def run(name: str, *, intent: str | None = None, conversation_id: str | None = None,
         capability: str | None = None, metadata: dict | None = None) -> Iterator[Run]:
+    outer = _current_run.get()
+    if outer is not None and outer._hosting:
+        # Under the suite runner: the agent's run is the runner's run.
+        if metadata:
+            outer._metadata.update(metadata)
+        yield outer
+        return
+    with _open_run(name, intent=intent, conversation_id=conversation_id,
+                   capability=capability, metadata=metadata) as r:
+        yield r
+
+
+@contextmanager
+def hosted_run(name: str, *, intent: str | None, capability: str | None,
+               experiment_id: str, metadata: dict | None = None) -> Iterator[Run]:
+    """A run opened by the suite runner. Any run() the agent opens inside joins it."""
+    with _open_run(name, intent=intent, capability=capability, metadata=metadata,
+                   experiment_id=experiment_id, hosting=True) as r:
+        yield r
+
+
+@contextmanager
+def _open_run(name: str, *, intent: str | None, capability: str | None,
+              conversation_id: str | None = None, metadata: dict | None = None,
+              experiment_id: str | None = None, hosting: bool = False) -> Iterator[Run]:
     rec = _recorder
     r = Run(name, recorder=rec)
+    r._hosting = hosting
     if metadata:
         r._metadata.update(metadata)
     if rec is not None:
         ok = _safe("open the run", rec.start_run, id=r.id, name=name, intent=intent,
-                   conversation_id=conversation_id, capability=capability)
+                   conversation_id=conversation_id, capability=capability,
+                   experiment_id=experiment_id)
         if ok is FAILED:
             rec = r._recorder = None
     run_token = _current_run.set(r)

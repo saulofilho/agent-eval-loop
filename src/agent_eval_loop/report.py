@@ -22,7 +22,7 @@ def _bar(count: int, top: int, width: int = 24) -> str:
 
 
 def build(conn: sqlite3.Connection, *, capability: str | None = None) -> str:
-    where, args = "WHERE r.status != 'running'", []
+    where, args = "WHERE r.status != 'running' AND r.experiment_id IS NULL", []
     if capability:
         where += " AND r.capability = ?"
         args.append(capability)
