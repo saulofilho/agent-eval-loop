@@ -1,6 +1,6 @@
 # agent-eval-loop
 
-> Working name. Phases 0–4 of 7 done: tracing, scoring, datasets, and running suites against a live agent. An HTML report comes next. Full plan in [PLAN.md](PLAN.md).
+> Working name. Phases 0–5 of 7 done: tracing, scoring, datasets, running suites against a live agent, and a static HTML report. The plugin (skills + MCP) comes next. Full plan in [PLAN.md](PLAN.md).
 
 A loop to improve LLM agents **on your own machine**: collect traces → score → build datasets → run the suite → change the prompt → compare.
 
@@ -223,6 +223,25 @@ This replays the recorded input of LLM calls (system prompt + messages) on each 
 - Model names and prices are left empty in the template; you fill them in. A missing price shows as `—`, never a guess.
 - Each replayed call on a hosted model is paid: `--limit` caps it (default 20).
 - Prompts are only there if the SDK recorded them (see content mode in [LLM SDKs](#llm-sdks)).
+
+## HTML report
+
+```bash
+agent-eval-loop report --html                       # writes .agent-eval-loop/report.html
+agent-eval-loop report --html -o somewhere.html
+agent-eval-loop report --html --compare support-v1-v1 support-v1-v2
+```
+
+See [examples/reports/](examples/reports/) for every report of the example agent, the HTML one included.
+
+One file, nothing loaded from the network (the page's own Content-Security-Policy forbids it), and it opens straight from disk. It has four parts:
+
+- **Overview:** runs, share passing every check, judge pass rate, dataset versions, latest experiment.
+- **Scores per capability:** pass rate of each check, the judge's totals against the pass mark, mean score per criterion, and judge × human agreement.
+- **Experiments:** every experiment, and before × after for each one against the previous run on the same dataset (or the pairs you pass with `--compare`). This shows each category before and after, regressions, fixed cases, cases still failing, and the prompt diff. Model replays are listed too.
+- **Failing runs:** the 25 most recent production runs a check, the judge or a person failed, with the reasons, the answer and the run tree.
+
+Every chart has a table view, hover and keyboard focus show the exact numbers, and the page follows the system's light or dark setting (with a switch). The file holds requests and answers, already redacted when they were recorded. That is why the default location is inside `.agent-eval-loop/`, out of git. Share it as you would the database.
 
 ## Redaction
 

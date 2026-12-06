@@ -1,0 +1,8 @@
+$ agent-eval-loop score --judge rubric_v0
+
+Checks: 8 run(s) scored with evals/checks.json; 5 passed every check.
+  delivered: 1 failure(s)
+  no_errors: 1 failure(s)
+  pii_in_output: 2 failure(s)
+Judge rubric_v0: 8 run(s) with openai-compatible / judge-test…
+Judge rubric_v0: 8 judged, 7 passed, 0 error(s). Tokens: 800 in, 160 out.

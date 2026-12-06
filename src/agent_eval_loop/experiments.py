@@ -62,7 +62,7 @@ class Variant:
             if not path.is_file():
                 raise Error(f"--prompt: no file {prompt}")
             text = path.read_text(encoding="utf-8")
-            prompt = str(path.resolve())
+            # Kept as you wrote it, so reports don't carry this machine's folders.
         label = label or (Path(prompt).stem if prompt else model) or "baseline"
         return cls(label, prompt, text, model, env)
 
@@ -74,7 +74,7 @@ class Variant:
     def agent_env(self) -> dict[str, str]:
         env = {"AGENT_EVAL_LOOP_VARIANT": self.label, **self.env}
         if self.prompt_path:
-            env["AGENT_EVAL_LOOP_PROMPT"] = self.prompt_path
+            env["AGENT_EVAL_LOOP_PROMPT"] = str(Path(self.prompt_path).resolve())
         if self.model:
             env["AGENT_EVAL_LOOP_MODEL"] = self.model
         return env

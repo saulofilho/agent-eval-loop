@@ -97,7 +97,7 @@ Two layers, in this order:
 
 As built: the interval is a paired bootstrap over cases. `compare-models` does not run tools again: tool messages are flattened to text and those calls are marked approximate. Models and prices come from `evals/models.json`, which you fill in.
 
-## Phase 5 — HTML report
+## Phase 5 — HTML report ✅
 
 - `agent-eval-loop report --html` writes a static file: overview, scores per capability, experiments, case diffs and failing traces.
 - Opens offline, no server.

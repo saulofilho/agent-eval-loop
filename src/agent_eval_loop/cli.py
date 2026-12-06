@@ -179,7 +179,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_cm.add_argument("-C", "--project", default=".", help="project folder")
 
     p_report = sub.add_parser("report", help="checks, judge scores and agreement per capability")
-    p_report.add_argument("--capability", help="only this capability")
+    p_report.add_argument("--capability", help="only this capability (text report)")
+    p_report.add_argument("--html", action="store_true",
+                          help="write a static HTML report (default: .agent-eval-loop/report.html)")
+    p_report.add_argument("-o", "--output", help="where to write the HTML report")
+    p_report.add_argument("--compare", nargs=2, action="append", metavar=("BEFORE", "AFTER"),
+                          help="experiments to compare in the HTML report (repeatable; "
+                               "default: each one against the previous on the same dataset)")
     p_report.add_argument("-C", "--project", default=".", help="project folder")
     return parser
 
@@ -305,7 +311,8 @@ def cmd_score(args: argparse.Namespace) -> int:
         run_id = views.find_run(conn, args.run)["id"] if args.run else None
         ids = runs_to_score(conn, prefix=CHECK_PREFIX, run_id=run_id, rescore=args.all or bool(run_id))
         summary = score_checks(conn, config, ids)
-        source = config.path or "always-on checks only (no evals/checks.json)"
+        source = (Path(config.path).relative_to(project.root) if config.path
+                  else "always-on checks only (no evals/checks.json)")
         print(f"Checks: {summary.runs} run(s) scored with {source}; "
               f"{summary.passed_runs} passed every check.")
         for name, count in sorted(summary.failures.items()):
@@ -323,7 +330,8 @@ def cmd_score(args: argparse.Namespace) -> int:
                   f"{rubric.judge['model']}…", flush=True)
             result = judge_mod.judge_runs(
                 conn, rubric, ids,
-                progress=lambda i, n: print(f"  {i}/{n}", end="\r", flush=True))
+                progress=(lambda i, n: print(f"  {i}/{n}", end="\r", flush=True))
+                if sys.stdout.isatty() else None)
             print(f"Judge {rubric.id}: {result.judged} judged, {result.passed} passed, "
                   f"{len(result.errors)} error(s). Tokens: {result.input_tokens} in, "
                   f"{result.output_tokens} out.")
@@ -427,9 +435,28 @@ def cmd_report(args: argparse.Namespace) -> int:
     from . import report
 
     project = find_project(Path(args.project))
+    if (args.output or args.compare) and not args.html:
+        raise Error("--output and --compare go with --html")
     conn = project.connect()
     try:
-        print(report.build(conn, capability=args.capability))
+        if args.html:
+            from . import htmlreport
+
+            pairs = [tuple(p) for p in args.compare] if args.compare else None
+            if pairs:
+                from .experiments import find_experiment
+                for before, after in pairs:
+                    find_experiment(conn, before)
+                    find_experiment(conn, after)
+            page = htmlreport.build(project, conn, compare_pairs=pairs)
+            target = Path(args.output) if args.output else project.dir / "report.html"
+            target.write_text(page, encoding="utf-8")
+            print(f"Wrote {target} ({len(page.encode()) // 1024} KB). Open it in a browser; "
+                  "it needs no network.")
+            if not args.output:
+                print("It holds requests and answers: it stays in .agent-eval-loop/, out of git.")
+        else:
+            print(report.build(conn, capability=args.capability))
     finally:
         conn.close()
     return 0

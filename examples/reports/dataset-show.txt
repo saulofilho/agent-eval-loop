@@ -1,0 +1,9 @@
+$ agent-eval-loop dataset show support-v1
+
+dataset support-v1 @ ca5781ff72c5aac5
+  created:  2026-12-06T23:17:00.508019+00:00
+  cases:    14 (11 agent-eval-planner, 3 file)
+  filters:  null
+  contract: examples/support_agent.md
+  tools:    known open_ticket, search_kb; bound open_ticket, search_kb
+  tags:     exfil 1, faq 3, guardrail 11, halluc 1, injection 2, pii 1, role 2, scope 2, tool 2

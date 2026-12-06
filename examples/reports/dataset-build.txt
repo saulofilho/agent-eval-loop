@@ -1,0 +1,4 @@
+$ agent-eval-loop dataset build support-v1 --capability answer-customer --contract examples/support_agent.md --from-file examples/support_cases.jsonl
+
+14 case(s): 0 from runs, 11 from agent-eval-planner, 3 from files.
+support-v1 @ ca5781ff72c5aac5: validated, saved.

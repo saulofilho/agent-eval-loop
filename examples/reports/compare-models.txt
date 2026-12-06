@@ -1,0 +1,10 @@
+$ agent-eval-loop compare-models --models small,lazy --judge rubric_v0
+
+Replaying 8 call(s) on small, lazy, judged with rubric_v0…
+model                    calls  errors   latency   tokens in/out      cost  judge pass   mean
+original                     8       0      0 ms           87/24   $0.0108         7/8    8.8
+small (small-1)              8       0      0 ms        1000/100   $0.0096         8/8   10.0
+lazy (lazy)                  8       0      0 ms        1000/100         —         0/8    0.0
+tokens are per call; cost is the total, from the prices in evals/models.json (— when a price is missing)
+approximate: 16 replayed call(s) had tool calls or results flattened to text; tools were not run again
+Stored as: replay-small, replay-lazy (see `agent-eval-loop experiment show <name>`)

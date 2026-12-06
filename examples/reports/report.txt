@@ -1,0 +1,30 @@
+$ agent-eval-loop report
+
+━━ answer-customer ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+runs: 8
+
+checks: 5/8 runs pass every check (62%)
+  allowed_tools        8/8     100%
+  delivered            7/8      88%
+  no_errors            7/8      88%
+  pii_in_output        6/8      75%
+  placeholders         8/8     100%
+
+judge rubric_v0: 8/8 runs judged, pass 7/8 (88%), mean total 8.8
+  answers_request   mean 1.75
+  grounded          mean 1.75
+  in_scope          mean 1.75
+  tool_use          mean 1.75
+  clear             mean 1.75
+  totals:
+      0 ███ 1
+     10 ████████████████████████ 7
+
+━━ agreement rubric_v0: judge × human ━━━━━━━━━━━━━━━━━━━━
+5 runs reviewed by a person; pass/fail agreement 60%, Cohen's kappa -0.25
+  fewer than 10 reviews: treat these numbers as a rough sign only
+  answers_request   exact 60%   mean |diff| 0.80
+  grounded          exact 60%   mean |diff| 0.60
+  in_scope          exact 80%   mean |diff| 0.40
+  tool_use          exact 60%   mean |diff| 0.60
+  clear             exact 60%   mean |diff| 0.60
