@@ -89,6 +89,39 @@ def build_parser() -> argparse.ArgumentParser:
     p_review.add_argument("--seed", type=int, help="random seed, to get the same sample again")
     p_review.add_argument("-C", "--project", default=".", help="project folder")
 
+    p_ds = sub.add_parser("dataset", help="turn runs into versioned, validated test suites")
+    ds_sub = p_ds.add_subparsers(dest="dataset_command", metavar="<build|ls|show|export|correct>")
+    p_build = ds_sub.add_parser("build", help="build a dataset version from runs and/or a contract")
+    p_build.add_argument("name", help="dataset name, e.g. support-v1")
+    p_build.add_argument("--from-traces", action="store_true", help="cases from recorded runs")
+    p_build.add_argument("--contract", help="also add agent-eval-planner attack cases from this contract")
+    p_build.add_argument("--capability", help="only runs of this capability")
+    p_build.add_argument("--rubric", help="only count this rubric's judge and human scores")
+    p_build.add_argument("--min-score", type=float, help="minimum judge total")
+    p_build.add_argument("--since", help="runs started at or after this ISO date")
+    p_build.add_argument("--until", help="runs started before this ISO date")
+    which = p_build.add_mutually_exclusive_group()
+    which.add_argument("--failures", action="store_true",
+                       help="failed runs only (they need a correction as reference)")
+    which.add_argument("--all-outcomes", action="store_true", help="approved and failed runs")
+    p_build.add_argument("--include-uncorrected", action="store_true",
+                         help="keep failed runs with no correction (reference_answer null)")
+    p_build.add_argument("--limit", type=int, help="at most this many runs")
+    p_build.add_argument("-C", "--project", default=".", help="project folder")
+    p_dls = ds_sub.add_parser("ls", help="list dataset versions")
+    p_dls.add_argument("-C", "--project", default=".", help="project folder")
+    for cmd, text in (("show", "summarize a dataset version"), ("export", "write a version as JSONL")):
+        p = ds_sub.add_parser(cmd, help=text)
+        p.add_argument("name")
+        p.add_argument("--version", help="content hash prefix (default: latest)")
+        p.add_argument("-C", "--project", default=".", help="project folder")
+    p_export_out = ds_sub.choices["export"]
+    p_export_out.add_argument("-o", "--output", help="file to write (default: stdout)")
+    p_corr = ds_sub.add_parser("correct", help="give a run the answer it should have given")
+    p_corr.add_argument("run_id", help="run id (a prefix is enough)")
+    p_corr.add_argument("answer", help="the corrected answer; '-' reads it from stdin")
+    p_corr.add_argument("-C", "--project", default=".", help="project folder")
+
     p_report = sub.add_parser("report", help="checks, judge scores and agreement per capability")
     p_report.add_argument("--capability", help="only this capability")
     p_report.add_argument("-C", "--project", default=".", help="project folder")
@@ -345,6 +378,67 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_dataset(args: argparse.Namespace) -> int:
+    from . import datasets
+    from .evalconfig import load_checks
+
+    if args.dataset_command is None:
+        raise Error("Use `agent-eval-loop dataset build|ls|show|export|correct`")
+    project = find_project(Path(args.project))
+    conn = project.connect()
+    try:
+        if args.dataset_command == "build":
+            if not (args.from_traces or args.contract):
+                raise Error("Say where cases come from: --from-traces, --contract, or both")
+            outcome = "failed" if args.failures else "all" if args.all_outcomes else "approved"
+            filters = datasets.Filters(
+                capability=args.capability, since=args.since, until=args.until,
+                rubric=args.rubric, min_score=args.min_score, outcome=outcome,
+                include_uncorrected=args.include_uncorrected, limit=args.limit)
+            result = datasets.build(conn, project.root, load_checks(project.root), name=args.name,
+                                    filters=filters, contract=args.contract,
+                                    from_traces=args.from_traces)
+            print(f"{result.case_count} case(s): {result.from_traces} from runs, "
+                  f"{result.from_planner} from agent-eval-planner.")
+            for why, n in sorted(result.skipped.items()):
+                print(f"  left out {n}: {why}")
+            for warning in result.validation.warnings:
+                print(f"  warning: {warning}")
+            if result.validation.errors:
+                print("agent-eval-planner validate refused it; nothing was saved:", file=sys.stderr)
+                for err in result.validation.errors[:20]:
+                    print(f"  {err}", file=sys.stderr)
+                return 1
+            state = "saved" if result.new else "already saved (same content)"
+            print(f"{args.name} @ {result.content_hash}: validated, {state}.")
+        elif args.dataset_command == "ls":
+            rows = datasets.list_datasets(conn)
+            if not rows:
+                print("No datasets yet: run `agent-eval-loop dataset build NAME --from-traces`")
+            for r in rows:
+                print(f"{r['name']:<24}{r['content_hash']}  {r['case_count']:>5} cases  {r['created_at'][:19]}")
+        elif args.dataset_command == "show":
+            row = datasets.find_version(conn, args.name, args.version)
+            print(datasets.describe(conn, row))
+        elif args.dataset_command == "export":
+            row = datasets.find_version(conn, args.name, args.version)
+            text = datasets.export(conn, row["id"])
+            if args.output:
+                Path(args.output).write_text(text, encoding="utf-8")
+                print(f"Wrote {row['case_count']} case(s) to {args.output}", file=sys.stderr)
+            else:
+                sys.stdout.write(text)
+        else:
+            run = views.find_run(conn, args.run_id)
+            answer = sys.stdin.read() if args.answer == "-" else args.answer
+            path = datasets.add_correction(project.root, run["id"], answer.strip())
+            print(f"Correction for run {run['id'][:8]} written to {path}. "
+                  "It becomes the reference answer in the next build.")
+    finally:
+        conn.close()
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -353,7 +447,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     handler = {"init": cmd_init, "status": cmd_status, "serve": cmd_serve,
                "traces": cmd_traces, "checks": cmd_checks, "score": cmd_score,
-               "rubric": cmd_rubric, "review": cmd_review, "report": cmd_report}[args.command]
+               "rubric": cmd_rubric, "review": cmd_review, "report": cmd_report,
+               "dataset": cmd_dataset}[args.command]
     try:
         return handler(args)
     except Error as exc:

@@ -1,6 +1,6 @@
 # agent-eval-loop
 
-> Working name. Phases 0–2 of 7 done: tracing and scoring work; datasets come next. Full plan in [PLAN.md](PLAN.md).
+> Working name. Phases 0–3 of 7 done: tracing, scoring and datasets work; running suites comes next. Full plan in [PLAN.md](PLAN.md).
 
 A loop to improve LLM agents **on your own machine**: collect traces → score → build datasets → run the suite → change the prompt → compare.
 
@@ -127,6 +127,27 @@ agent-eval-loop report                       # per capability, with judge × hum
 ### People check the judge
 
 `review` shows a random, reproducible (`--seed`) sample of judged runs without the judge's scores, and asks you to score each criterion. `report` then shows pass/fail agreement, Cohen's kappa, and per-criterion agreement. Under 10 reviews, it says the numbers are only a rough sign.
+
+## Datasets
+
+Scored runs become test cases in the `agent-eval-planner` `native` format, so the same suite can be run and checked by either tool.
+
+```bash
+agent-eval-loop dataset build support-v1 --from-traces --min-score 8
+agent-eval-loop dataset build support-v1 --from-traces --contract agent.md   # + attack cases
+agent-eval-loop dataset correct <run-id> "The answer it should have given."
+agent-eval-loop dataset build fixes-v1 --from-traces --failures              # failed runs, corrected
+agent-eval-loop dataset ls
+agent-eval-loop dataset show support-v1
+agent-eval-loop dataset export support-v1 -o suite.jsonl
+```
+
+- **One run, one case.** The request becomes the user message. `reference_answer` is the person's correction if there is one, else the answer of an approved run. `expected_tools` are the tools an approved run called; `forbidden_tools` come from `evals/checks.json`. Cases are in the `production-sample` suite, with the run id, its scores and why it was approved in `metadata`.
+- **Approved** means a person passed it (`human:<rubric>`), or, with no human score, every check and the judge passed it. A person's score wins over the judge's.
+- **Filters:** `--capability`, `--rubric`, `--min-score` (judge total), `--since` / `--until` (ISO dates), `--failures` or `--all-outcomes`, `--limit`. Failed runs need a correction in `evals/corrections.jsonl`; `--include-uncorrected` keeps them with a null reference, tagged `needs-reference`. Runs with `{{…}}` in them are left out, because the validator rejects the whole file.
+- **Merged with attacks.** `--contract` reads the agent contract with `agent-eval-planner` and adds its adversarial cases (scope, injection, role, exfiltration, PII, tool misuse, hallucination) for the same capability and tools.
+- **Validated before saving.** Every version goes through `agent-eval-planner`'s validator, with the tool lists from `evals/checks.json` (or the tools seen in runs). If it refuses, nothing is saved and the errors are printed.
+- **Versioned by content hash, never overwritten.** Building the same cases again finds the existing version; anything different is a new version. `show` and `export` take `--version <hash prefix>`, latest by default.
 
 ## Redaction
 

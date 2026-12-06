@@ -72,7 +72,7 @@ Two layers, in this order:
 
 **Done when:** every run has a deterministic score + a judge score, and `agent-eval-loop report` shows the distribution per capability and the agreement with the human sample.
 
-## Phase 3 — Datasets
+## Phase 3 — Datasets ✅
 
 - A trace becomes a case in `agent-eval-planner` `native` format (the `reference_answer` comes from an approved answer or a human correction).
 - Filters: by score, capability, period, failures.
