@@ -104,7 +104,7 @@ As built: the interval is a paired bootstrap over cases. `compare-models` does n
 
 **Done when:** the example agent's report opens from the file alone, with no network.
 
-## Phase 6 — Plugin (skills + MCP)
+## Phase 6 — Plugin (skills + MCP) ✅
 
 - MCP server via `uvx --from agent-eval-loop[mcp]` (same layout as `security-pentest-planner`).
 - Each tool declares its cost (`free`, `llm`, `gpu`) and whether it is destructive.
@@ -112,6 +112,8 @@ As built: the interval is a paired bootstrap over cases. `compare-models` does n
 - Tested in Claude Code and Cursor.
 
 **Done when:** inside Claude Code, "instrument this agent and tell me where it fails most" ends in a report, using only the MCP tools.
+
+As built: 28 tools over MCP SDK 2.x, each a thin wrapper over the matching CLI command, labeled with cost and safety hints. The done-when path is tested over stdio with the official MCP client: from a bare agent folder to `failures` and the HTML report, then `improve` showing SCOPE better. The server is started from the GitHub repository with `uvx` (not on PyPI yet). Gemini and Codex manifests are left out until someone needs them.
 
 ## Phase 7 — Local fine-tune (optional)
 

@@ -178,6 +178,14 @@ def build_parser() -> argparse.ArgumentParser:
                       help="at most this many calls per model; each is a paid call (default: 20)")
     p_cm.add_argument("-C", "--project", default=".", help="project folder")
 
+    p_fail = sub.add_parser("failures", help="where the agent fails most: checks, judge, experiments")
+    p_fail.add_argument("--capability", help="only this capability")
+    p_fail.add_argument("-C", "--project", default=".", help="project folder")
+
+    p_tc = sub.add_parser("tracing-check", help="read an agent file and list what tracing is missing")
+    p_tc.add_argument("file", help="the agent's Python file")
+    p_tc.add_argument("-C", "--project", default=".", help="project folder")
+
     p_report = sub.add_parser("report", help="checks, judge scores and agreement per capability")
     p_report.add_argument("--capability", help="only this capability (text report)")
     p_report.add_argument("--html", action="store_true",
@@ -644,6 +652,31 @@ def cmd_compare_models(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_failures(args: argparse.Namespace) -> int:
+    from . import insights
+
+    project = find_project(Path(args.project))
+    conn = project.connect()
+    try:
+        print(insights.summary(conn, args.capability))
+    finally:
+        conn.close()
+    return 0
+
+
+def cmd_tracing_check(args: argparse.Namespace) -> int:
+    from . import instrumentation
+
+    try:
+        find_project(Path(args.project))
+        found = True
+    except Error:
+        found = False
+    findings = instrumentation.check(args.file, found)
+    print(instrumentation.format_findings(args.file, findings))
+    return 0 if all(f.ok for f in findings) else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -654,7 +687,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                "traces": cmd_traces, "checks": cmd_checks, "score": cmd_score,
                "rubric": cmd_rubric, "review": cmd_review, "report": cmd_report,
                "dataset": cmd_dataset, "experiment": cmd_experiment, "improve": cmd_improve,
-               "compare-models": cmd_compare_models}[args.command]
+               "compare-models": cmd_compare_models, "failures": cmd_failures,
+               "tracing-check": cmd_tracing_check}[args.command]
     try:
         return handler(args)
     except Error as exc:

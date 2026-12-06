@@ -1,0 +1,20 @@
+{
+  "name": "agent-eval-loop",
+  "description": "Marketplace for agent-eval-loop (skills + local MCP)",
+  "owner": {
+    "name": "Saulo Filho",
+    "email": "saulofilho@users.noreply.github.com"
+  },
+  "plugins": [
+    {
+      "name": "agent-eval-loop",
+      "description": "Evaluate and improve LLM agents locally: traces, checks, judge, datasets, experiments",
+      "version": "0.0.1",
+      "source": "./plugin",
+      "author": {
+        "name": "Saulo Filho",
+        "url": "https://github.com/saulofilho"
+      }
+    }
+  ]
+}

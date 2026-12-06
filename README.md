@@ -1,6 +1,6 @@
 # agent-eval-loop
 
-> Working name. Phases 0–5 of 7 done: tracing, scoring, datasets, running suites against a live agent, and a static HTML report. The plugin (skills + MCP) comes next. Full plan in [PLAN.md](PLAN.md).
+> Working name. Phases 0–6 of 7 done: tracing, scoring, datasets, running suites against a live agent, a static HTML report, and a plugin (MCP + skills) for coding agents. Local fine-tuning comes last and is optional. Full plan in [PLAN.md](PLAN.md).
 
 A loop to improve LLM agents **on your own machine**: collect traces → score → build datasets → run the suite → change the prompt → compare.
 
@@ -242,6 +242,55 @@ One file, nothing loaded from the network (the page's own Content-Security-Polic
 - **Failing runs:** the 25 most recent production runs a check, the judge or a person failed, with the reasons, the answer and the run tree.
 
 Every chart has a table view, hover and keyboard focus show the exact numbers, and the page follows the system's light or dark setting (with a switch). The file holds requests and answers, already redacted when they were recorded. That is why the default location is inside `.agent-eval-loop/`, out of git. Share it as you would the database.
+
+## In Claude Code and Cursor (MCP + skills)
+
+The same features, as tools a coding agent can call, plus skills that tell it how to use them.
+
+**Claude Code**, as a plugin (MCP server + skills):
+
+```
+/plugin marketplace add saulofilho/agent-eval-loop
+/plugin install agent-eval-loop@agent-eval-loop
+```
+
+Or the MCP server alone:
+
+```bash
+claude mcp add agent-eval-loop -- uvx --from "agent-eval-loop[mcp] @ git+https://github.com/saulofilho/agent-eval-loop" agent-eval-loop-mcp
+```
+
+**Cursor:** the repository is also a Cursor plugin ([.cursor-plugin/plugin.json](.cursor-plugin/plugin.json): skills + [mcp.json](mcp.json)). For the server alone, copy the `agent-eval-loop` entry of [mcp.json](mcp.json) into your `.cursor/mcp.json`.
+
+The server needs only `uv`. It starts in your repository's folder, so `project_dir` defaults to `.`. From a checkout: `uv run agent-eval-loop-mcp`.
+
+Then ask: *"instrument this agent and tell me where it fails most"*. The `using-agent-eval-loop` skill walks through: `tracing_check`, `checks_init` (with the contract), `dataset_build`, `experiment_run`, `failures` and `report_html`.
+
+### Tools
+
+Every tool says what it costs and whether it is safe to repeat. It's at the start of its description (`[cost: llm; writes]`), in its MCP annotations (read-only, destructive, open-world), and in `_meta` (`{"cost": "llm", "destructive": false}`).
+
+| Cost | Tools |
+|---|---|
+| free, read-only | `project_status` `tracing_check` `traces_list` `trace_show` `rubric_list` `report_text` `failures` `dataset_list` `dataset_show` `experiment_list` `experiment_show` `experiment_compare` `version` |
+| free, writes | `project_init` `score_checks` `rubric_template` `rubric_register` `report_html` `dataset_build` `dataset_correct` `models_template` |
+| free, overwrites (destructive) | `checks_init` (replaces that capability's policy) `dataset_export` (overwrites the output file) |
+| llm (model calls, may cost money) | `score_judge` `rubric_calibrate` `experiment_run` `improve` `compare_models` |
+
+`experiment_run` and `improve` run your agent, so they cost whatever your agent's own model calls cost. No tool edits your agent's code or prompt. Human review (`agent-eval-loop review`) stays in the terminal, because it asks you for scores.
+
+### Skills
+
+| Skill | For |
+|---|---|
+| `using-agent-eval-loop` | the entry point: which skill, the "where does it fail" path, the rules (cost, the user picks the judge, never apply a change) |
+| `ensuring-tracing` | `tracing_check`, then fixing the gaps in the agent's code |
+| `scoring-runs` | checks, a pre-registered judge, human review |
+| `building-dataset` | runs, attack cases, hand-written cases, corrections |
+| `improving-prompt` | a prompt variant against a baseline, per category |
+| `comparing-models` | replaying recorded calls on other models |
+
+The CLI has the two pieces the tools added: `agent-eval-loop failures` (where it fails most) and `agent-eval-loop tracing-check agent.py` (what tracing is missing).
 
 ## Redaction
 

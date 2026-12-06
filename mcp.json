@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "agent-eval-loop": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "agent-eval-loop[mcp] @ git+https://github.com/saulofilho/agent-eval-loop",
+        "agent-eval-loop-mcp"
+      ]
+    }
+  }
+}

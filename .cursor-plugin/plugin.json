@@ -1,0 +1,26 @@
+{
+  "name": "agent-eval-loop",
+  "displayName": "agent-eval-loop",
+  "description": "Improve LLM agents on your machine: tracing checks, scoring with a pre-registered judge, datasets from real runs and attack cases, before/after experiments, model comparison (local MCP).",
+  "version": "0.0.1",
+  "author": {
+    "name": "Saulo Filho",
+    "url": "https://github.com/saulofilho"
+  },
+  "repository": "https://github.com/saulofilho/agent-eval-loop",
+  "license": "MIT",
+  "keywords": [
+    "llm",
+    "agents",
+    "evaluation",
+    "evals",
+    "llm-judge",
+    "datasets",
+    "prompt-engineering",
+    "local-first",
+    "mcp",
+    "skills"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./mcp.json"
+}
