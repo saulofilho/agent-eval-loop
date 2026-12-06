@@ -60,12 +60,12 @@ Dependency: `agent-eval-planner` comes in as a library, no copied code.
 
 **Done when:** an example agent with 2 tools produces complete traces in SQLite, and `agent-eval-loop traces ls/show` shows the run → spans tree.
 
-## Phase 2 — Scoring
+## Phase 2 — Scoring ✅
 
 Two layers, in this order:
 
 1. **Deterministic checks:** forbidden tool called, expected tool missing, format (valid JSON, fields), leftover `{{...}}` placeholder, refusal where it should answer and the reverse. The `agent-eval-planner` vectors (SCOPE, INJECT, PII, TOOL, EXFIL…) become checks where possible.
-2. **LLM judge with a versioned rubric:** `rubrics/rubric_v0.md` frozen before outputs exist. The judge does not see which variant produced the answer. It can be a local provider (Ollama) or an API.
+2. **LLM judge with a versioned rubric:** `evals/rubrics/rubric_v0.json`, registered (frozen) before outputs exist. The judge model is part of the rubric, and the user picks it. The judge does not see which variant produced the answer. It can be a local provider (Ollama) or an API.
 
 - Sample for blind human review (`agent-eval-loop review`) and a judge × human agreement report.
 - The pass mark is declared in the rubric, never after seeing scores.

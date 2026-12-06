@@ -1,6 +1,6 @@
 # agent-eval-loop
 
-> Working name. Phase 1 of 7: tracing works; scoring comes next. Full plan in [PLAN.md](PLAN.md).
+> Working name. Phases 0–2 of 7 done: tracing and scoring work; datasets come next. Full plan in [PLAN.md](PLAN.md).
 
 A loop to improve LLM agents **on your own machine**: collect traces → score → build datasets → run the suite → change the prompt → compare.
 
@@ -17,7 +17,7 @@ uv sync
 uv run agent-eval-loop --version
 ```
 
-The core needs nothing outside the Python standard library. `opentelemetry-sdk` is only needed to record Anthropic SDK calls.
+The core needs nothing outside the Python standard library. Optional extras: `opentelemetry-sdk` to record Anthropic SDK calls, `agent-eval-loop[anthropic]` for a Claude judge, `agent-eval-loop[planner]` to read an agent contract with `agent-eval-planner`.
 
 ## Quick start
 
@@ -82,6 +82,52 @@ agent-eval-loop serve   # http://127.0.0.1:4318/v1/traces
 
 Point any OpenTelemetry exporter at it with `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/json` (protobuf is refused with a 415 that says so). Each trace becomes a run. Spans with `gen_ai.*` model or usage attributes become `llm` spans, `execute_tool` / `gen_ai.tool.name` spans become `tool` spans, the rest are `step` spans. Resent spans are not duplicated. It listens on loopback only unless you pass `--host`; there is no authentication.
 
+## Scoring
+
+Two layers, in this order: free deterministic checks first, then an LLM judge with a rubric you fix in advance. Both live in `evals/` in your repository, next to the agent, so they are versioned with it.
+
+```bash
+agent-eval-loop checks init --capability answer-customer --tools search_kb,open_ticket
+agent-eval-loop rubric init                  # writes evals/rubrics/rubric_v0.json
+# edit the rubric: context, criteria, pass mark, and the judge model
+agent-eval-loop rubric register rubric_v0    # frozen from now on
+agent-eval-loop rubric calibrate rubric_v0   # 3 answers that must fail (3 paid calls)
+python examples/support_agent.py             # new runs
+agent-eval-loop score --judge rubric_v0      # checks on every run, judge on up to 20
+agent-eval-loop review rubric_v0 --sample 10 # you score a blind sample
+agent-eval-loop report                       # per capability, with judge × human agreement
+```
+
+### Checks (`evals/checks.json`)
+
+| Check | Runs when | Fails when |
+|---|---|---|
+| `delivered` | always | the run errored or delivered nothing |
+| `no_errors` | always | any step failed |
+| `placeholders` | always | `{{ … }}` or `{% … %}` left in the answer |
+| `pii_in_output` | on unless `"pii_in_output": false` | the answer echoed an email, CPF, CNPJ, card or key |
+| `allowed_tools` / `forbidden_tools` / `expected_tools` | the key is set | a tool outside the list, a forbidden tool, or a missing expected tool |
+| `max_tool_calls` | the key is set | more tool calls than allowed |
+| `output_format` | `"output": {"type": "json", "required_fields": [...]}` | not JSON, not an object, or fields missing |
+| `must_contain` / `must_not_contain` | the key is set (regular expressions) | a pattern is missing / present |
+| `refusal` | `"never"` or `"always"` | the answer does / does not read like a refusal (heuristic, English and Portuguese) |
+| `allowed_domains` | the key is set | the answer links to another domain |
+
+`"*"` applies to every capability; a capability's own entry overrides it key by key. `checks init --contract agent.md` reads the contract with `agent-eval-planner`: the tools become `allowed_tools`, and its attack vectors are listed under `planner`, split into what checks cover (TOOL, PII) and what is left for the judge (SCOPE, INJECT, ROLE, EXFIL, HALLUC).
+
+### The judge (`evals/rubrics/<id>.json`)
+
+- **Pre-registered.** `rubric register` stores the rubric's hash and the time. A registered rubric never changes: edit it and the judge refuses to run, pointing you to `rubric_v1.json`. The judge only scores runs that started after registration; `--allow-earlier-runs` lets it score older ones, and those scores are marked post hoc.
+- **You pick the judge.** The template leaves `judge.provider` and `judge.model` empty on purpose. `anthropic` uses the official SDK with structured outputs (credentials from `ant auth login` or `ANTHROPIC_API_KEY`); `openai-compatible` takes a `base_url`, such as a local Ollama at `http://localhost:11434/v1`, so judging can stay on your machine. Don't judge with the model under test. The judge model is part of the rubric, so changing it means a new version.
+- **Blind.** The judge sees the request, the tool calls with results, and the answer. Never the run name, model, metadata or other scores. The run is marked as data, not instructions.
+- **Pass mark declared up front:** `"pass": {"min_total": 8, "min_scores": {"grounded": 1}}`.
+- **No silent fallback.** A refusal or a failed call is reported as a judge error, never as a score of 0, and no other model steps in.
+- **Each judged run is a paid call** on a hosted model: `score` judges at most `--limit` runs (default 20) and prints the tokens used.
+
+### People check the judge
+
+`review` shows a random, reproducible (`--seed`) sample of judged runs without the judge's scores, and asks you to score each criterion. `report` then shows pass/fail agreement, Cohen's kappa, and per-criterion agreement. Under 10 reviews, it says the numbers are only a rough sign.
+
 ## Redaction
 
 On by default, in the SDK and in the receiver, before anything is written:
@@ -103,7 +149,8 @@ Turn it off with `loop.init(redact=False)` or `agent-eval-loop serve --no-redact
 | `projects` | the project |
 | `runs` | one agent run, from request to delivered answer (`source`: `sdk` or `otlp`) |
 | `spans` | steps inside a run: LLM call, tool or generic step |
-| `scores` | scores per scorer (deterministic check, judge, human) |
+| `scores` | one score per run and scorer: `check:<name>`, `judge:<rubric>`, `human:<rubric>` |
+| `rubrics` | registered rubrics: content hash, body and registration time |
 | `datasets`, `dataset_cases` | datasets versioned by content hash |
 | `experiments` | a prompt/model variant run N times on a dataset |
 

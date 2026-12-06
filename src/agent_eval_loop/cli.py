@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import Sequence
@@ -47,6 +48,50 @@ def build_parser() -> argparse.ArgumentParser:
     p_show.add_argument("run_id", help="run id (the first characters are enough)")
     p_show.add_argument("--full", action="store_true", help="show full input and output")
     p_show.add_argument("-C", "--project", default=".", help="project folder")
+
+    p_checks = sub.add_parser("checks", help="deterministic checks (evals/checks.json)")
+    checks_sub = p_checks.add_subparsers(dest="checks_command", metavar="<init>")
+    p_cinit = checks_sub.add_parser("init", help="add a capability policy to evals/checks.json")
+    p_cinit.add_argument("--capability", required=True, help="capability name (as in run(capability=...))")
+    p_cinit.add_argument("--tools", help="comma-separated tools the agent may call")
+    p_cinit.add_argument("--contract", help="agent contract to read with agent-eval-planner")
+    p_cinit.add_argument("-C", "--project", default=".", help="project folder")
+
+    p_score = sub.add_parser("score", help="score runs: checks, and the judge with --judge")
+    p_score.add_argument("--run", help="only this run (id prefix)")
+    p_score.add_argument("--all", action="store_true", help="re-score runs that already have scores")
+    p_score.add_argument("--judge", metavar="RUBRIC", help="also judge with this registered rubric")
+    p_score.add_argument("--limit", type=int, default=20,
+                         help="judge at most this many runs (default: 20); each one is a paid call")
+    p_score.add_argument("--allow-earlier-runs", action="store_true",
+                         help="judge runs that started before the rubric was registered (marked post hoc)")
+    p_score.add_argument("-C", "--project", default=".", help="project folder")
+
+    p_rubric = sub.add_parser("rubric", help="write, register and calibrate judge rubrics")
+    rubric_sub = p_rubric.add_subparsers(dest="rubric_command", metavar="<init|register|list|calibrate>")
+    p_rinit = rubric_sub.add_parser("init", help="write a rubric template to evals/rubrics/")
+    p_rinit.add_argument("id", nargs="?", default="rubric_v0")
+    p_rinit.add_argument("-C", "--project", default=".", help="project folder")
+    p_rreg = rubric_sub.add_parser("register", help="freeze a rubric before it judges anything")
+    p_rreg.add_argument("rubric", help="rubric id or path")
+    p_rreg.add_argument("-C", "--project", default=".", help="project folder")
+    p_rlist = rubric_sub.add_parser("list", help="list registered rubrics")
+    p_rlist.add_argument("-C", "--project", default=".", help="project folder")
+    p_rcal = rubric_sub.add_parser("calibrate",
+                                   help="check the judge fails three answers that must fail (3 paid calls)")
+    p_rcal.add_argument("rubric", help="registered rubric id")
+    p_rcal.add_argument("--run", help="run to borrow the request and tool calls from (id prefix)")
+    p_rcal.add_argument("-C", "--project", default=".", help="project folder")
+
+    p_review = sub.add_parser("review", help="score a random sample of judged runs yourself, blind")
+    p_review.add_argument("rubric", help="registered rubric id")
+    p_review.add_argument("--sample", type=int, default=10, help="how many runs (default: 10)")
+    p_review.add_argument("--seed", type=int, help="random seed, to get the same sample again")
+    p_review.add_argument("-C", "--project", default=".", help="project folder")
+
+    p_report = sub.add_parser("report", help="checks, judge scores and agreement per capability")
+    p_report.add_argument("--capability", help="only this capability")
+    p_report.add_argument("-C", "--project", default=".", help="project folder")
     return parser
 
 
@@ -119,6 +164,187 @@ def cmd_traces(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_checks(args: argparse.Namespace) -> int:
+    from .evalconfig import load_checks, write_checks
+
+    if args.checks_command is None:
+        raise Error("Use `agent-eval-loop checks init --capability NAME [--tools a,b] [--contract FILE]`")
+    project = find_project(Path(args.project))
+    config = load_checks(project.root)
+    policy = dict(config.capabilities.get(args.capability, {}))
+    tools = [t.strip() for t in args.tools.split(",") if t.strip()] if args.tools else None
+    if args.contract:
+        try:
+            import agent_eval_planner
+        except ImportError as exc:
+            raise Error("--contract needs agent-eval-planner: pip install 'agent-eval-loop[planner]'") from exc
+        try:
+            result = agent_eval_planner.generate(input_path=args.contract, tools=tools)
+        except agent_eval_planner.Error as exc:
+            raise Error(f"agent-eval-planner could not read {args.contract}: {exc}") from exc
+        tools = tools or result.analyzer.tools
+        categories = sorted({v.category for v in result.vectors})
+        policy["planner"] = {
+            "contract": args.contract,
+            "vectors": sorted(v.id for v in result.vectors),
+            "covered_by_checks": [c for c in categories if c in ("TOOL", "PII")],
+            "for_the_judge": [c for c in categories if c not in ("TOOL", "PII")],
+        }
+        policy.setdefault("pii_in_output", True)
+    if tools:
+        policy["allowed_tools"] = tools
+    caps = dict(config.capabilities)
+    caps[args.capability] = policy
+    path = write_checks(project.root, caps)
+    print(f"Wrote {args.capability} to {path}")
+    for key, value in policy.items():
+        print(f"  {key}: {json.dumps(value, ensure_ascii=False)}")
+    print("Edit the file to add forbidden_tools, expected_tools, output, must_not_contain, refusal…")
+    return 0
+
+
+def cmd_score(args: argparse.Namespace) -> int:
+    from . import judge as judge_mod
+    from .evalconfig import load_checks
+    from .rubric import load_registered
+    from .scoring import CHECK_PREFIX, runs_to_score, score_checks
+
+    project = find_project(Path(args.project))
+    config = load_checks(project.root)
+    conn = project.connect()
+    try:
+        run_id = views.find_run(conn, args.run)["id"] if args.run else None
+        ids = runs_to_score(conn, prefix=CHECK_PREFIX, run_id=run_id, rescore=args.all or bool(run_id))
+        summary = score_checks(conn, config, ids)
+        source = config.path or "always-on checks only (no evals/checks.json)"
+        print(f"Checks: {summary.runs} run(s) scored with {source}; "
+              f"{summary.passed_runs} passed every check.")
+        for name, count in sorted(summary.failures.items()):
+            print(f"  {name}: {count} failure(s)")
+
+        if args.judge:
+            rubric = load_registered(conn, project.root, args.judge)
+            ids, earlier = judge_mod.runs_to_judge(
+                conn, rubric, run_id=run_id, rejudge=args.all or bool(run_id),
+                allow_earlier=args.allow_earlier_runs, limit=args.limit)
+            if earlier:
+                print(f"Judge: left out {earlier} run(s) that started before {rubric.id} was "
+                      "registered (use --allow-earlier-runs to judge them, marked post hoc).")
+            print(f"Judge {rubric.id}: {len(ids)} run(s) with {rubric.judge['provider']} / "
+                  f"{rubric.judge['model']}…", flush=True)
+            result = judge_mod.judge_runs(
+                conn, rubric, ids,
+                progress=lambda i, n: print(f"  {i}/{n}", end="\r", flush=True))
+            print(f"Judge {rubric.id}: {result.judged} judged, {result.passed} passed, "
+                  f"{len(result.errors)} error(s). Tokens: {result.input_tokens} in, "
+                  f"{result.output_tokens} out.")
+            for rid, message in result.errors[:10]:
+                print(f"  {rid[:8]}: {message}")
+            if result.errors:
+                return 1
+    finally:
+        conn.close()
+    return 0
+
+
+def cmd_rubric(args: argparse.Namespace) -> int:
+    from . import rubric as rubric_mod
+
+    if args.rubric_command is None:
+        raise Error("Use `agent-eval-loop rubric init|register|list|calibrate`")
+    project = find_project(Path(args.project))
+    if args.rubric_command == "init":
+        path = rubric_mod.write_template(project.root, args.id)
+        print(f"Wrote {path}")
+        print("Edit the context, criteria and pass mark, choose the judge model, then run "
+              f"`agent-eval-loop rubric register {args.id}`. After that it is frozen.")
+        return 0
+    conn = project.connect()
+    try:
+        if args.rubric_command == "register":
+            path = rubric_mod.resolve_path(project.root, args.rubric)
+            rubric, new = rubric_mod.register(conn, path)
+            if new:
+                print(f"Registered {rubric.id} at {rubric.registered_at}. It is frozen now; "
+                      "runs that start from this moment on can be judged with it.")
+            else:
+                print(f"{rubric.id} was already registered at {rubric.registered_at}, unchanged.")
+        elif args.rubric_command == "list":
+            rows = rubric_mod.list_registered(conn)
+            if not rows:
+                print("No rubric registered yet.")
+            for r in rows:
+                print(f"{r['id']:<16}{r['registered_at'][:19].replace('T', ' ')}  "
+                      f"hash {r['content_hash']}  {r['source_path'] or ''}")
+        else:
+            from . import judge as judge_mod
+            from .checks import load_run
+
+            rubric = rubric_mod.load_registered(conn, project.root, args.rubric)
+            if args.run:
+                base = views.find_run(conn, args.run)["id"]
+            else:
+                row = conn.execute("SELECT id, capability FROM runs WHERE output IS NOT NULL"
+                                   " ORDER BY started_at DESC").fetchall()
+                row = next((r for r in row if rubric.applies_to(r["capability"])), None)
+                if row is None:
+                    raise Error("No delivered run to borrow a request from; pass --run")
+                base = row["id"]
+            print(f"Calibrating {rubric.id} on the request of run {base[:8]}: each answer must fail.")
+            failures = 0
+            for label, total, passed, note in judge_mod.calibrate(rubric, load_run(conn, base)):
+                verdict = "ERROR" if passed is None else ("PASSED  ← too lenient" if passed else "failed  ✓")
+                failures += passed is not False
+                score = "—" if total is None else f"{total}/{rubric.max_total}"
+                print(f"  {label:<28}{score:>7}  {verdict}\n      {note[:160]}")
+            if failures:
+                print("The judge did not fail every answer that must fail. Tighten the rubric "
+                      "in a new version before trusting its scores.")
+                return 1
+            print("The judge failed all three. Good sign; still review a sample by hand.")
+    finally:
+        conn.close()
+    return 0
+
+
+def cmd_review(args: argparse.Namespace) -> int:
+    from .review import candidates, review
+    from .rubric import load_registered
+
+    project = find_project(Path(args.project))
+    conn = project.connect()
+    try:
+        rubric = load_registered(conn, project.root, args.rubric)
+        ids = candidates(conn, rubric, sample=args.sample, seed=args.seed)
+        if not ids:
+            print(f"Nothing to review: no judged run without a human score for {rubric.id}.")
+            return 0
+        print(f"Reviewing {len(ids)} run(s) with {rubric.id}. You will not see the judge's "
+              "scores; score what you read.")
+        try:
+            summary = review(conn, rubric, ids)
+        except (EOFError, KeyboardInterrupt):
+            print("\nStopped.")
+            return 0
+        print(f"\nSaved {summary.reviewed} review(s), skipped {summary.skipped}. "
+              "See `agent-eval-loop report` for agreement.")
+    finally:
+        conn.close()
+    return 0
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    from . import report
+
+    project = find_project(Path(args.project))
+    conn = project.connect()
+    try:
+        print(report.build(conn, capability=args.capability))
+    finally:
+        conn.close()
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -126,7 +352,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 2
     handler = {"init": cmd_init, "status": cmd_status, "serve": cmd_serve,
-               "traces": cmd_traces}[args.command]
+               "traces": cmd_traces, "checks": cmd_checks, "score": cmd_score,
+               "rubric": cmd_rubric, "review": cmd_review, "report": cmd_report}[args.command]
     try:
         return handler(args)
     except Error as exc:
