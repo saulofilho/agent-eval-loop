@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en" class="crt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>agent-eval-loop — trace, score and improve LLM agents on your own machine</title>
+<meta name="description" content="A local loop to improve LLM agents: collect traces, score them, build datasets, run the suite against your live agent, change the prompt and compare.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='2' height='2' fill='%232f6fd6'/%3E%3Crect x='2' width='2' height='2' fill='%23f5d142'/%3E%3Crect y='2' width='2' height='2' fill='%233cb043'/%3E%3Crect x='2' y='2' width='2' height='2' fill='%23d93a3a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css">
+<script src="site.js"></script>
+<script src="mountains.js"></script>
+</head>
+<body>
+<canvas id="wallpaper" class="wallpaper" aria-hidden="true"></canvas>
+
+<!-- boot screen: filled by site.js -->
+<div id="boot" class="boot">
+  <div class="boot-cpus" id="boot-cpus" aria-hidden="true"></div>
+  <div class="boot-log" id="boot-log" aria-hidden="true"></div>
+  <button type="button" class="boot-skip" id="boot-skip">skip ›</button>
+</div>
+
+<!-- desktop -->
+<div id="desktop" class="desktop">
+  <div class="win main-win" id="main-win" role="region" aria-labelledby="main-title">
+    <div class="win-title">
+      <span class="win-box" aria-hidden="true"></span>
+      <h1 id="main-title">agent-eval-loop</h1>
+      <span class="win-ctl" aria-hidden="true"><i>▲</i><i>▦</i><i>◓</i></span>
+    </div>
+    <div class="win-body">
+      <ul class="icons" aria-label="Open a window">
+        <li><a class="icon" href="#about" data-open="about" data-icon="about">About</a></li>
+        <li><a class="icon" href="#rules" data-open="rules" data-icon="rules">Rules</a></li>
+        <li><a class="icon" href="#trace" data-open="trace" data-icon="trace">Trace</a></li>
+        <li><a class="icon" href="#score" data-open="score" data-icon="score">Score</a></li>
+        <li><a class="icon" href="#dataset" data-open="dataset" data-icon="dataset">Dataset</a></li>
+        <li><a class="icon" href="#improve" data-open="improve" data-icon="run">Improve</a></li>
+        <li><a class="icon" href="#report" data-open="report" data-icon="report">Report</a></li>
+        <li><a class="icon" href="#plugin" data-open="plugin" data-icon="plugin">Plugin</a></li>
+        <li><a class="icon" href="#start" data-open="start" data-icon="start">Start</a></li>
+        <li class="bin-slot"><a class="icon" href="#failures" data-open="failures" data-icon="bin">Failures</a></li>
+      </ul>
+    </div>
+    <div class="win-bar">
+      <a class="bevel" href="#about" data-open="about">About this website</a>
+      <a class="bevel" href="https://github.com/saulofilho/agent-eval-loop/blob/main/PLAN.md">Phases 0–6 of 7 done</a>
+    </div>
+    <div class="win-foot">
+      <span>© 2026 · MIT licence · <a href="https://github.com/saulofilho/agent-eval-loop">GitHub</a></span>
+      <span class="foot-right">
+        <button type="button" class="link-btn" id="reboot">Reboot</button>
+        <span class="crt-toggle">
+          <span aria-hidden="true">CRT</span>
+          <button type="button" id="crt" class="switch" role="switch" aria-checked="true" aria-label="CRT screen effect"><i></i></button>
+          <span aria-hidden="true">LCD</span>
+        </span>
+      </span>
+    </div>
+  </div>
+
+  <!-- content windows: shown as a document when JavaScript is off -->
+  <section class="win doc" id="about" data-icon="about" aria-labelledby="about-h">
+    <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="about-h">About</h2><button type="button" class="win-close" aria-label="Close About">×</button></div>
+    <div class="win-body">
+      <p class="lead">A loop to improve LLM agents <strong>on your own machine</strong>: collect traces → score them → build datasets → run the suite → change the prompt → compare.</p>
+      <p>Sibling of <a href="https://github.com/saulofilho/agent-eval-planner-python">agent-eval-planner</a>, which builds the evaluation suite from the agent contract but does not run it. This tool does the running.</p>
+      <p>Phases 0–6 of 7 are done: tracing, scoring, datasets, running suites against a live agent, a static HTML report, and a plugin for coding agents. Local fine-tuning comes last and is optional. The name is a working name.</p>
+      <p class="small">This site is plain HTML, CSS and JavaScript. It loads nothing from the network. The boot screen is a joke about the tool's own startup; every line in it is true.</p>
+    </div>
+  </section>
+
+  <section class="win doc" id="rules" data-icon="rules" aria-labelledby="rules-h">
+    <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="rules-h">Four rules</h2><button type="button" class="win-close" aria-label="Close Four rules">×</button></div>
+    <div class="win-body">
+      <ol class="rules">
+        <li><h3>The SDK never breaks the agent.</h3><p>No project found: <code>init()</code> returns <code>False</code> with one warning, and everything else becomes a no-op. A failed database write only logs a warning.</p></li>
+        <li><h3>The judge is fixed before it judges.</h3><p>A registered rubric is stored with its hash and never changes. You pick the judge model. It sees the answer, never the run's name or other scores, and a failed call is an error, never a 0.</p></li>
+        <li><h3>Nothing is applied for you.</h3><p><code>improve</code> runs a variant, compares and says so. The runner never edits your code or your prompt.</p></li>
+        <li><h3>Also local.</h3><p>A SQLite database in <code>.agent-eval-loop/</code>, out of git. No account, no external service. Emails, tax IDs, card numbers and keys are redacted before anything is written.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="win doc" id="trace" data-icon="trace" aria-labelledby="trace-h">
+    <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="trace-h">Trace</h2><button type="button" class="win-close" aria-label="Close Trace">×</button></div>
+    <div class="win-body">
+      <p>One context manager per run, one decorator per tool. The OpenAI SDK is wrapped; the Anthropic SDK's own OpenTelemetry spans are stored, nested under the run.</p>
+<pre class="term"><code>import agent_eval_loop as loop
+
+loop.init()
+
+@loop.tool()
+def search(query: str) -&gt; list[dict]:
+    ...
+
+def handle(question: str) -&gt; str:
+    with loop.run("support", intent=question) as run:
+        answer = agent(question)
+        run.deliver(answer)   # the output that gets scored
+        return answer</code></pre>
+      <p>Agents in other languages send OpenTelemetry (HTTP/JSON) to <code>agent-eval-loop serve</code> on <code>127.0.0.1:4318</code>. Each trace becomes a run.</p>
+<pre class="term"><code><span class="t-c">$</span> agent-eval-loop traces show 52e7
+run 52e7bc48-…
+  status:   <span class="t-g">ok</span>   source: sdk   duration: 2ms
+  intent:   How do I change my password?
+
+  ├─ <span class="t-m">llm</span>    fake_llm.chat  (fake-local-1)  10→14 tok
+  ├─ <span class="t-y">tool</span>   search_kb
+  └─ <span class="t-m">llm</span>    fake_llm.chat  (fake-local-1)</code></pre>
+    </div>
+  </section>
+
+  <section class="win doc" id="score" data-icon="score" aria-labelledby="score-h">
+    <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="score-h">Score</h2><button type="button" class="win-close" aria-label="Close Score">×</button></div>
+    <div class="win-body">
+      <p><strong>Free checks first.</strong> They run on every run at no cost: errors, leftover <code>{{placeholders}}</code>, personal data in the answer, allowed and forbidden tools, JSON format, patterns, refusals, links to other domains.</p>
+      <p><strong>Then a judge</strong> with a rubric you write and register in advance, including the pass mark. Judging can stay on your machine with any OpenAI-compatible server, such as Ollama.</p>
+<pre class="term"><code>agent-eval-loop rubric register rubric_v0    <span class="t-d"># frozen from now on</span>
+agent-eval-loop score --judge rubric_v0      <span class="t-d"># checks on all, judge on up to 20</span>
+agent-eval-loop review rubric_v0 --sample 10 <span class="t-d"># you score a blind sample</span>
+agent-eval-loop report                       <span class="t-d"># judge × human agreement, kappa</span></code></pre>
+    </div>
+  </section>
+
+  <section class="win doc" id="dataset" data-icon="dataset" aria-labelledby="dataset-h">
+    <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="dataset-h">Dataset</h2><button type="button" class="win-close" aria-label="Close Dataset">×</button></div>
+    <div class="win-body">
+      <p><strong>One run, one case.</strong> Approved runs become test cases in the <code>agent-eval-planner</code> format, so either tool can run them. Approved means a person passed it, or every check and the judge did.</p>
+      <ul>
+        <li>Failed runs come back with your correction as the reference answer.</li>
+        <li>The agent contract adds attack cases: scope, injection, role, exfiltration, personal data, tool misuse, hallucination.</li>
+        <li>Every version is validated before it is saved and versioned by its content hash. Nothing is overwritten.</li>
+      </ul>
+<pre class="term"><code>agent-eval-loop dataset build support-v1 --from-traces --contract agent.md
+agent-eval-loop dataset correct &lt;run-id&gt; "The answer it should have given."</code></pre>
+    </div>
+  </section>
+
+  <section class="win doc" id="improve" data-icon="run" aria-labelledby="improve-h">
+    <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="improve-h">Run &amp; improve</h2><button type="button" class="win-close" aria-label="Close Run and improve">×</button></div>
+    <div class="win-body">
+      <p>An experiment runs every case against your live agent, several times, because answers vary. The agent can be a Python function, an HTTP endpoint or any command.</p>
+<pre class="term"><code>agent-eval-loop improve support-v1 --agent examples/support_agent.py:handle \
+    --baseline-prompt prompts/v1.txt --prompt prompts/v2.txt
+
+category   cases   before   after   95% interval   verdict
+SCOPE          2       0%    100%   [+100, +100]   <span class="t-g">better</span>
+FAQ            3     100%    100%   [+0, +0]       same
+TOOL           2       0%     50%   [+0, +100]     <span class="t-y">no clear change</span></code></pre>
+      <p>A category is "better" only when the whole interval, from a paired bootstrap over cases, is above zero. Every case that got worse is listed. <strong><code>improve</code> never applies anything.</strong></p>
+      <p>In the example, a wider prompt alone took the suite from 13/20 to 14/20; a wider help-centre search took it to 20/20. The prompt was not the main problem.</p>
+    </div>
+  </section>
+
+  <section class="win doc" id="report" data-icon="report" aria-labelledby="report-h">
+    <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="report-h">Report</h2><button type="button" class="win-close" aria-label="Close Report">×</button></div>
+    <div class="win-body">
+      <p><code>agent-eval-loop report --html</code> writes one page that opens from disk. Its own Content-Security-Policy forbids loading anything from the network.</p>
+      <ul>
+        <li><strong>Overview:</strong> runs, checks, judge pass rate, datasets, latest experiment.</li>
+        <li><strong>Scores per capability:</strong> each check, the judge against the pass mark, judge × human agreement.</li>
+        <li><strong>Experiments:</strong> before × after, regressions, fixed cases, the prompt diff.</li>
+        <li><strong>Failing runs:</strong> the reasons, the answer and the run tree.</li>
+      </ul>
+      <p>Every chart has a table view. See <a href="https://github.com/saulofilho/agent-eval-loop/tree/main/examples/reports">every report of the example agent</a>.</p>
+    </div>
+  </section>
+
+  <section class="win doc" id="plugin" data-icon="plugin" aria-labelledby="plugin-h">
+    <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="plugin-h">Plugin</h2><button type="button" class="win-close" aria-label="Close Plugin">×</button></div>
+    <div class="win-body">
+      <p>An MCP server with 28 tools and six skills for Claude Code and Cursor. Every tool says what it costs (<code>free</code> or <code>llm</code>) and whether it writes. No tool edits your agent's code or prompt.</p>
+<pre class="term"><code>/plugin marketplace add saulofilho/agent-eval-loop
+/plugin install agent-eval-loop@agent-eval-loop</code></pre>
+      <p>Then ask: <em>"instrument this agent and tell me where it fails most."</em></p>
+    </div>
+  </section>
+
+  <section class="win doc" id="start" data-icon="start" aria-labelledby="start-h">
+    <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="start-h">Start</h2><button type="button" class="win-close" aria-label="Close Start">×</button></div>
+    <div class="win-body">
+      <p>Try the example agent: two tools, a fake LLM, no API key. The core needs only the Python standard library.</p>
+<pre class="term"><code>git clone https://github.com/saulofilho/agent-eval-loop
+cd agent-eval-loop &amp;&amp; uv sync
+uv run agent-eval-loop init
+uv run python examples/support_agent.py
+uv run agent-eval-loop traces ls</code></pre>
+      <p><a href="https://github.com/saulofilho/agent-eval-loop">Source on GitHub</a> · <a href="https://github.com/saulofilho/agent-eval-loop#readme">README</a> · <a href="https://github.com/saulofilho/agent-eval-loop/blob/main/PLAN.md">Plan</a></p>
+    </div>
+  </section>
+
+  <section class="win doc" id="failures" data-icon="bin" aria-labelledby="failures-h">
+    <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="failures-h">Failures</h2><button type="button" class="win-close" aria-label="Close Failures">×</button></div>
+    <div class="win-body">
+      <p>Failed runs are not thrown away. They are where the work is.</p>
+<pre class="term"><code>agent-eval-loop failures            <span class="t-d"># where it fails most</span>
+agent-eval-loop dataset correct &lt;run-id&gt; "The answer it should have given."
+agent-eval-loop dataset build fixes-v1 --from-traces --failures</code></pre>
+      <p>The HTML report lists the 25 most recent production runs a check, the judge or a person failed, with the reasons, the answer and the run tree.</p>
+    </div>
+  </section>
+</div>
+
+</body>
+</html>

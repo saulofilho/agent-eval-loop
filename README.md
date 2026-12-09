@@ -1,5 +1,7 @@
 # agent-eval-loop
 
+**Site:** [saulofilho.github.io/agent-eval-loop](https://saulofilho.github.io/agent-eval-loop/) (source in [docs/](docs/))
+
 > Working name. Phases 0–6 of 7 done: tracing, scoring, datasets, running suites against a live agent, a static HTML report, and a plugin (MCP + skills) for coding agents. Local fine-tuning comes last and is optional. Full plan in [PLAN.md](PLAN.md).
 
 A loop to improve LLM agents **on your own machine**: collect traces → score → build datasets → run the suite → change the prompt → compare.
