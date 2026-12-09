@@ -8,70 +8,94 @@
 <meta name="description" content="A local loop to improve LLM agents: collect traces, score them, build datasets, run the suite against your live agent, change the prompt and compare.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Crect width='2' height='2' fill='%232f6fd6'/%3E%3Crect x='2' width='2' height='2' fill='%23f5d142'/%3E%3Crect y='2' width='2' height='2' fill='%233cb043'/%3E%3Crect x='2' y='2' width='2' height='2' fill='%23d93a3a'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="site.css">
+<script src="pixels.js"></script>
+<script src="scene.js"></script>
 <script src="site.js"></script>
-<script src="mountains.js"></script>
 </head>
 <body>
-<canvas id="wallpaper" class="wallpaper" aria-hidden="true"></canvas>
 
-<!-- boot screen: filled by site.js -->
-<div id="boot" class="boot">
-  <div class="boot-cpus" id="boot-cpus" aria-hidden="true"></div>
-  <div class="boot-log" id="boot-log" aria-hidden="true"></div>
-  <button type="button" class="boot-skip" id="boot-skip">skip ›</button>
+<!-- title screen: shown once per visit, filled by site.js -->
+<div id="title" class="title-screen">
+  <div class="title-inner">
+    <div class="title-logo" id="title-logo" aria-hidden="true"></div>
+    <div class="title-sub" id="title-sub" aria-hidden="true"></div>
+    <div class="title-cast" id="title-cast" aria-hidden="true"></div>
+    <div class="title-press" id="title-press" aria-hidden="true"></div>
+    <div class="title-log" id="title-log" aria-hidden="true"></div>
+  </div>
+  <button type="button" class="title-skip" id="title-skip">skip ›</button>
 </div>
 
-<!-- desktop -->
-<div id="desktop" class="desktop">
-  <div class="win main-win" id="main-win" role="region" aria-labelledby="main-title">
-    <div class="win-title">
-      <span class="win-box" aria-hidden="true"></span>
-      <h1 id="main-title">agent-eval-loop</h1>
-      <span class="win-ctl" aria-hidden="true"><i>▲</i><i>▦</i><i>◓</i></span>
+<div id="desktop" class="game-page">
+<main class="game" id="game">
+  <h1 class="sr">agent-eval-loop: trace, score and improve LLM agents on your own machine</h1>
+
+  <!-- status bar, like an old fighting game -->
+  <div class="hud frame" id="hud">
+    <div class="hud-side">
+      <span class="portrait" data-sprite="knightface"></span>
+      <div class="hud-meter">
+        <span class="px" data-px>Your agent</span>
+        <span class="bar"><i id="hp-agent"></i></span>
+        <span class="px px-s" id="hp-agent-txt" data-px>Pass 13/20</span>
+      </div>
     </div>
-    <div class="win-body">
-      <ul class="icons" aria-label="Open a window">
-        <li><a class="icon" href="#about" data-open="about" data-icon="about">About</a></li>
-        <li><a class="icon" href="#rules" data-open="rules" data-icon="rules">Rules</a></li>
-        <li><a class="icon" href="#trace" data-open="trace" data-icon="trace">Trace</a></li>
-        <li><a class="icon" href="#score" data-open="score" data-icon="score">Score</a></li>
-        <li><a class="icon" href="#dataset" data-open="dataset" data-icon="dataset">Dataset</a></li>
-        <li><a class="icon" href="#improve" data-open="improve" data-icon="run">Improve</a></li>
-        <li><a class="icon" href="#report" data-open="report" data-icon="report">Report</a></li>
-        <li><a class="icon" href="#plugin" data-open="plugin" data-icon="plugin">Plugin</a></li>
-        <li><a class="icon" href="#start" data-open="start" data-icon="start">Start</a></li>
-        <li class="bin-slot"><a class="icon" href="#failures" data-open="failures" data-icon="bin">Failures</a></li>
-      </ul>
+    <div class="hud-mid">
+      <span class="px px-gold" id="round" data-px>Round 1</span>
+      <span class="hud-cap" id="round-cap">baseline prompt</span>
+      <button type="button" class="stone-btn" id="next-round">Next round ▶</button>
     </div>
-    <div class="win-bar">
-      <a class="bevel" href="#about" data-open="about">About this website</a>
-      <a class="bevel" href="https://github.com/saulofilho/agent-eval-loop/blob/main/PLAN.md">Phases 0–6 of 7 done</a>
-    </div>
-    <div class="win-foot">
-      <span>© 2026 · MIT licence · <a href="https://github.com/saulofilho/agent-eval-loop">GitHub</a></span>
-      <span class="foot-right">
-        <button type="button" class="link-btn" id="reboot">Reboot</button>
-        <span class="crt-toggle">
-          <span aria-hidden="true">CRT</span>
-          <button type="button" id="crt" class="switch" role="switch" aria-checked="true" aria-label="CRT screen effect"><i></i></button>
-          <span aria-hidden="true">LCD</span>
-        </span>
-      </span>
+    <div class="hud-side hud-right">
+      <div class="hud-meter">
+        <span class="px" data-px>Failures</span>
+        <span class="bar bar-foe"><i id="hp-foe"></i></span>
+        <span class="px px-s" id="hp-foe-txt" data-px>Fail 7/20</span>
+      </div>
+      <span class="portrait" data-sprite="dragonface"></span>
     </div>
   </div>
 
+  <div class="screen frame">
+    <canvas id="scene" class="scene" width="192" height="108" role="img" aria-label="Pixel-art battle at dusk: a knight and a wizard in front of a castle face two orcs and a green dragon. The dragon is the agent's failures."></canvas>
+  </div>
+
+  <!-- the quest log: one entry per part of the tool -->
+  <nav class="quest frame" aria-labelledby="quest-h">
+    <h2 class="quest-h" id="quest-h"><span class="px px-gold" data-px>Quest log</span> <span class="quest-tip">Choose a chapter. Arrow keys move, Enter opens.</span></h2>
+    <ul class="cmds" id="cmds">
+      <li><a class="cmd" href="#about" data-open="about" data-sprite="scroll"><span class="px" data-px>About</span></a></li>
+      <li><a class="cmd" href="#rules" data-open="rules" data-sprite="tome"><span class="px" data-px>Rules</span></a></li>
+      <li><a class="cmd" href="#trace" data-open="trace" data-sprite="map"><span class="px" data-px>Trace</span></a></li>
+      <li><a class="cmd" href="#score" data-open="score" data-sprite="orb"><span class="px" data-px>Score</span></a></li>
+      <li><a class="cmd" href="#dataset" data-open="dataset" data-sprite="chest"><span class="px" data-px>Dataset</span></a></li>
+      <li><a class="cmd" href="#improve" data-open="improve" data-sprite="sword"><span class="px" data-px>Improve</span></a></li>
+      <li><a class="cmd" href="#report" data-open="report" data-sprite="banner"><span class="px" data-px>Report</span></a></li>
+      <li><a class="cmd" href="#plugin" data-open="plugin" data-sprite="gem"><span class="px" data-px>Plugin</span></a></li>
+      <li><a class="cmd" href="#start" data-open="start" data-sprite="key"><span class="px" data-px>Start</span></a></li>
+      <li><a class="cmd" href="#failures" data-open="failures" data-sprite="skull"><span class="px" data-px>Failures</span></a></li>
+    </ul>
+    <div class="quest-foot">
+      <span>© 2026 · MIT licence · <a href="https://github.com/saulofilho/agent-eval-loop">GitHub</a> · <a href="https://github.com/saulofilho/agent-eval-loop/blob/main/PLAN.md">Phases 0–6 of 7 done</a></span>
+      <span class="foot-right">
+        <button type="button" class="link-btn" id="reboot">Title screen</button>
+        <button type="button" class="link-btn" id="crt" role="switch" aria-checked="true">Scanlines: on</button>
+      </span>
+    </div>
+  </nav>
+</main>
+
   <!-- content windows: shown as a document when JavaScript is off -->
-  <section class="win doc" id="about" data-icon="about" aria-labelledby="about-h">
+  <section class="win doc" id="about" data-sprite="scroll" aria-labelledby="about-h">
     <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="about-h">About</h2><button type="button" class="win-close" aria-label="Close About">×</button></div>
     <div class="win-body">
       <p class="lead">A loop to improve LLM agents <strong>on your own machine</strong>: collect traces → score them → build datasets → run the suite → change the prompt → compare.</p>
       <p>Sibling of <a href="https://github.com/saulofilho/agent-eval-planner-python">agent-eval-planner</a>, which builds the evaluation suite from the agent contract but does not run it. This tool does the running.</p>
       <p>Phases 0–6 of 7 are done: tracing, scoring, datasets, running suites against a live agent, a static HTML report, and a plugin for coding agents. Local fine-tuning comes last and is optional. The name is a working name.</p>
-      <p class="small">This site is plain HTML, CSS and JavaScript. It loads nothing from the network. The boot screen is a joke about the tool's own startup; every line in it is true.</p>
+      <p class="small">This site is plain HTML, CSS and JavaScript, and every pixel is drawn by hand in code. It loads nothing from the network. The battle on the screen follows the example agent: the dragon is its failures, and each round is a real change that was measured, from 13/20 passing to 20/20.</p>
     </div>
   </section>
 
-  <section class="win doc" id="rules" data-icon="rules" aria-labelledby="rules-h">
+  <section class="win doc" id="rules" data-sprite="tome" aria-labelledby="rules-h">
     <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="rules-h">Four rules</h2><button type="button" class="win-close" aria-label="Close Four rules">×</button></div>
     <div class="win-body">
       <ol class="rules">
@@ -83,7 +107,7 @@
     </div>
   </section>
 
-  <section class="win doc" id="trace" data-icon="trace" aria-labelledby="trace-h">
+  <section class="win doc" id="trace" data-sprite="map" aria-labelledby="trace-h">
     <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="trace-h">Trace</h2><button type="button" class="win-close" aria-label="Close Trace">×</button></div>
     <div class="win-body">
       <p>One context manager per run, one decorator per tool. The OpenAI SDK is wrapped; the Anthropic SDK's own OpenTelemetry spans are stored, nested under the run.</p>
@@ -112,7 +136,7 @@ run 52e7bc48-…
     </div>
   </section>
 
-  <section class="win doc" id="score" data-icon="score" aria-labelledby="score-h">
+  <section class="win doc" id="score" data-sprite="orb" aria-labelledby="score-h">
     <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="score-h">Score</h2><button type="button" class="win-close" aria-label="Close Score">×</button></div>
     <div class="win-body">
       <p><strong>Free checks first.</strong> They run on every run at no cost: errors, leftover <code>{{placeholders}}</code>, personal data in the answer, allowed and forbidden tools, JSON format, patterns, refusals, links to other domains.</p>
@@ -124,7 +148,7 @@ agent-eval-loop report                       <span class="t-d"># judge × human 
     </div>
   </section>
 
-  <section class="win doc" id="dataset" data-icon="dataset" aria-labelledby="dataset-h">
+  <section class="win doc" id="dataset" data-sprite="chest" aria-labelledby="dataset-h">
     <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="dataset-h">Dataset</h2><button type="button" class="win-close" aria-label="Close Dataset">×</button></div>
     <div class="win-body">
       <p><strong>One run, one case.</strong> Approved runs become test cases in the <code>agent-eval-planner</code> format, so either tool can run them. Approved means a person passed it, or every check and the judge did.</p>
@@ -138,7 +162,7 @@ agent-eval-loop dataset correct &lt;run-id&gt; "The answer it should have given.
     </div>
   </section>
 
-  <section class="win doc" id="improve" data-icon="run" aria-labelledby="improve-h">
+  <section class="win doc" id="improve" data-sprite="sword" aria-labelledby="improve-h">
     <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="improve-h">Run &amp; improve</h2><button type="button" class="win-close" aria-label="Close Run and improve">×</button></div>
     <div class="win-body">
       <p>An experiment runs every case against your live agent, several times, because answers vary. The agent can be a Python function, an HTTP endpoint or any command.</p>
@@ -154,7 +178,7 @@ TOOL           2       0%     50%   [+0, +100]     <span class="t-y">no clear ch
     </div>
   </section>
 
-  <section class="win doc" id="report" data-icon="report" aria-labelledby="report-h">
+  <section class="win doc" id="report" data-sprite="banner" aria-labelledby="report-h">
     <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="report-h">Report</h2><button type="button" class="win-close" aria-label="Close Report">×</button></div>
     <div class="win-body">
       <p><code>agent-eval-loop report --html</code> writes one page that opens from disk. Its own Content-Security-Policy forbids loading anything from the network.</p>
@@ -168,7 +192,7 @@ TOOL           2       0%     50%   [+0, +100]     <span class="t-y">no clear ch
     </div>
   </section>
 
-  <section class="win doc" id="plugin" data-icon="plugin" aria-labelledby="plugin-h">
+  <section class="win doc" id="plugin" data-sprite="gem" aria-labelledby="plugin-h">
     <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="plugin-h">Plugin</h2><button type="button" class="win-close" aria-label="Close Plugin">×</button></div>
     <div class="win-body">
       <p>An MCP server with 28 tools and six skills for Claude Code and Cursor. Every tool says what it costs (<code>free</code> or <code>llm</code>) and whether it writes. No tool edits your agent's code or prompt.</p>
@@ -178,7 +202,7 @@ TOOL           2       0%     50%   [+0, +100]     <span class="t-y">no clear ch
     </div>
   </section>
 
-  <section class="win doc" id="start" data-icon="start" aria-labelledby="start-h">
+  <section class="win doc" id="start" data-sprite="key" aria-labelledby="start-h">
     <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="start-h">Start</h2><button type="button" class="win-close" aria-label="Close Start">×</button></div>
     <div class="win-body">
       <p>Try the example agent: two tools, a fake LLM, no API key. The core needs only the Python standard library.</p>
@@ -191,7 +215,7 @@ uv run agent-eval-loop traces ls</code></pre>
     </div>
   </section>
 
-  <section class="win doc" id="failures" data-icon="bin" aria-labelledby="failures-h">
+  <section class="win doc" id="failures" data-sprite="skull" aria-labelledby="failures-h">
     <div class="win-title"><span class="win-box" aria-hidden="true"></span><h2 id="failures-h">Failures</h2><button type="button" class="win-close" aria-label="Close Failures">×</button></div>
     <div class="win-body">
       <p>Failed runs are not thrown away. They are where the work is.</p>
