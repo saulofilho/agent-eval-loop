@@ -10,10 +10,24 @@
   --pink: #ff66cc;
   --grey: #d4d1ca;
   --black: #0c0c0c;
+  --on-accent: #1a1a1a;   /* text on the bright inks, same in both prints */
+  --grain-blend: multiply;
+  --grain-opacity: 0.38;
   --grotesk: "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --gap: clamp(10px, 1.6vw, 22px);
   --pad: clamp(20px, 5vw, 72px);
+}
+
+/* negative print: paper and ink trade places, the gutters go light, the six inks stay */
+html.neg {
+  --paper: #141413;
+  --ink: #ece9e1;
+  --grey: #302f2c;
+  --black: #ece9e1;
+  --grain-blend: screen;
+  --grain-opacity: 0.22;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -27,7 +41,7 @@ body {
 }
 main { display: contents; }
 a { color: inherit; }
-code { font-family: var(--mono); font-size: 0.93em; background: rgba(26, 26, 26, 0.08); padding: 0 0.25em; }
+code { font-family: var(--mono); font-size: 0.93em; background: color-mix(in srgb, var(--ink) 9%, transparent); padding: 0 0.25em; }
 :focus-visible { outline: 3px solid var(--lavender); outline-offset: 3px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -49,8 +63,8 @@ code { font-family: var(--mono); font-size: 0.93em; background: rgba(26, 26, 26,
   position: absolute; inset: 0;
   pointer-events: none;
   z-index: 5;
-  opacity: 0.38;
-  mix-blend-mode: multiply;
+  opacity: var(--grain-opacity);
+  mix-blend-mode: var(--grain-blend);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.43 0 0 0 0 0.4 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 .sheet > * { position: relative; z-index: 1; }
@@ -90,14 +104,14 @@ pre code { background: none; padding: 0; }
   width: min(640px, 100%);
   padding: clamp(18px, 2.4vw, 30px);
   background: var(--tangerine);
-  color: var(--ink);
+  color: var(--on-accent);
 }
 .card .spread { margin-bottom: 16px; }
 .title { margin: 0; font-size: clamp(70px, 10vw, 150px); display: flex; flex-direction: column; gap: 0.08em; }
 .card-sub { margin: 28px 0 0; font-size: clamp(34px, 4.2vw, 58px); display: flex; flex-direction: column; gap: 0.1em; }
 .card-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-top: 22px; }
 .card-foot p { margin: 0; max-width: 46ch; font: 700 12px/1.45 var(--grotesk); text-transform: uppercase; }
-.arrow { flex: none; display: block; width: clamp(64px, 8vw, 104px); color: var(--ink); }
+.arrow { flex: none; display: block; width: clamp(64px, 8vw, 104px); color: var(--on-accent); }
 .arrow svg { display: block; width: 100%; height: auto; }
 .arrow:hover { color: var(--lavender); }
 .topnav {
@@ -107,6 +121,20 @@ pre code { background: none; padding: 0; }
   border: 2px solid var(--ink);
 }
 
+/* positive / negative print switch, a stamp pinned to the corner */
+.print-toggle {
+  position: fixed; top: calc(var(--gap) + 10px); right: calc(var(--gap) + 10px); z-index: 20;
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px 8px 8px;
+  background: var(--paper); color: var(--ink);
+  border: 2px solid var(--ink);
+  font: 700 12px/1 var(--grotesk); text-transform: uppercase; letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.print-toggle:hover { background: var(--lime); color: var(--on-accent); border-color: var(--on-accent); }
+.print-toggle svg { display: block; width: 18px; height: 18px; }
+.print-toggle .pt-state { min-width: 3ch; }
+
 /* ---------- 02 loop ---------- */
 .loop { min-height: 88vh; }
 .loop .huge { line-height: 0; margin-top: -0.02em; }
@@ -114,10 +142,10 @@ pre code { background: none; padding: 0; }
 .steps p { margin: 0; }
 .steps .i1 { padding-left: 2ch; } .steps .i2 { padding-left: 6ch; } .steps .i3 { padding-left: 11ch; }
 .steps .i4 { padding-left: 17ch; } .steps .i5 { padding-left: 23ch; }
-.steps p { width: max-content; max-width: 100%; background: rgba(236, 233, 225, 0.85); }
+.steps p { width: max-content; max-width: 100%; background: color-mix(in srgb, var(--paper) 85%, transparent); }
 .line { margin: 0 0 22px; font-size: clamp(34px, 5vw, 78px); }
 .line [data-tall] { width: max-content; max-width: 100%; background: var(--paper); padding: 0.08em 0.1em; }
-.loop .note { background: rgba(236, 233, 225, 0.88); padding: 6px 0; }
+.loop .note { background: color-mix(in srgb, var(--paper) 88%, transparent); padding: 6px 0; }
 
 /* ---------- 03 rules ---------- */
 .rules .spread { margin-bottom: 18px; }
@@ -147,7 +175,7 @@ pre code { background: none; padding: 0; }
 table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; font-size: 13px; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--ink); white-space: nowrap; }
 thead th { font: 700 11px var(--grotesk); text-transform: uppercase; border-bottom-width: 2px; }
-mark { background: var(--lime); color: var(--ink); padding: 0 4px; }
+mark { background: var(--lime); color: var(--on-accent); padding: 0 4px; }
 
 /* ---------- 07 report ---------- */
 .tallmap { width: 100%; height: 100%; min-height: 520px; }
@@ -174,4 +202,6 @@ mark { background: var(--lime); color: var(--ink); padding: 0 4px; }
   th, td { padding: 5px 4px; }
   table { font-size: 12px; }
   .panel { overflow-x: auto; }
+  .print-toggle { top: auto; bottom: calc(var(--gap) + 10px); }
+  .print-toggle .pt-word { display: none; }
 }

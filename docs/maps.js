@@ -16,6 +16,15 @@
     lavender: [153, 102, 255],   // #9966FF
     pink: [255, 102, 204],       // #FF66CC
   };
+  // negative print: paper and ink trade places, the six inks stay bright
+  const BASE = {
+    pos: { paper: [236, 233, 225], ink: [26, 26, 26], grey: [212, 209, 202] },
+    neg: { paper: [20, 20, 19], ink: [236, 233, 225], grey: [48, 47, 44] },
+  };
+  function applyTheme() {
+    const src = BASE[document.documentElement.classList.contains("neg") ? "neg" : "pos"];
+    for (const k in src) for (let c = 0; c < 3; c++) COL[k][c] = src[k][c];
+  }
   const LOOP = 16;          // seconds per loop
   const FPS = 8;            // a little choppy, on purpose
 
@@ -203,7 +212,13 @@
   function start() {
     const maps = [...document.querySelectorAll("canvas[data-map]")].map(setup).filter(Boolean);
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    applyTheme();
     maps.forEach((m) => { m.size(); m.draw(0); });
+    addEventListener("themechange", () => {
+      applyTheme();
+      const t = still ? 0 : (performance.now() / 1000) % LOOP;
+      maps.forEach((m) => m.draw(t));
+    });
     if (still) return;
 
     const io = new IntersectionObserver((entries) => {
